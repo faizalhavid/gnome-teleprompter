@@ -19,7 +19,9 @@ membutuhkan satu login ulang atau shell `--devkit` (modul ESM ter-cache).
   `gi://`, mencatat `srcLine/srcStart/srcEnd`; `bun test` 9/9 lulus
   (kalimat, desimal 3.5, *kata*, [pause], //, ---, #, gap ganda, CRLF,
   presisi posisi sumber). Di mesin ini `node` adalah shim Bun.
-- [ ] **T-05 Siklus enable/disable 5×** — menunggu login ulang/devkit.
+- [x] **T-05 Siklus enable/disable 5×** — terverifikasi di shell --devkit:
+  disable→enable 5 kali berturut-turut di bus sesi nested, State ACTIVE
+  tiap siklus, IPC tersambung ulang 6× total, tidak ada JS error di log.
 - [x] **T-06 Panic hide** — hotkey `Super+Alt+h`: hilang seketika tanpa
   animasi, gulir dijeda, label panel dikosongkan; tekan lagi memunculkan.
   Verifikasi runtime pending.
@@ -139,8 +141,9 @@ membutuhkan satu login ulang atau shell `--devkit` (modul ESM ter-cache).
   dari setting `editor`; nomor baris dicatat di log (tidak diteruskan).
 - [x] **T-42 Menu konteks bar** — preset kecepatan 25/45/70/100 + atur
   ulang; reset timer + target durasi dari menu timer.
-- [ ] **T-43 Uji menu** — sebagian: load devkit bersih 2×; enable/disable
-  5× dan urutan-z menu menunggu uji manual sesi baru.
+- [ ] **T-43 Uji menu** — sebagian terverifikasi: konstruksi menu bersih
+  di setiap siklus T-05 (5× enable/disable tanpa error). Tersisa uji
+  manual: urutan-z menu di atas jendela + buka/tutup interaksi pointer.
 - [x] **D-01 Rata tengah** — set_line_alignment(CENTER) eksplisit per label.
 - [x] **D-02 Penanda aktif** — pill + garis kiri + scale 1,05 dipertahankan;
   margin teks stabil (alignment kini eksplisit).
