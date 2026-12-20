@@ -13,6 +13,7 @@ from .follow import ScriptMatcher
 from .server import broadcast, create_app
 from .stt import Transcriber
 from .suggest import Suggester
+from .transcript import TranscriptSink
 from .translate import Translator
 
 
@@ -42,12 +43,14 @@ async def amain() -> None:
     suggester = Suggester(cfg.ollama_url, cfg.ollama_model) if cfg.suggest_enabled else None
     translator = Translator(cfg.ollama_url, cfg.ollama_model if cfg.translate_enabled else "")
     transcriber = Transcriber(cfg.stt_model) if cfg.audio_enabled else None
+    sink = TranscriptSink()
 
     async def _pipeline(kind: str) -> None:
         import time as _time
 
         caption_id = 0
         partial_state = {"active": False, "id": 0}
+        times: dict[str, float] = {}
 
         async def _on_partial(pcm: bytes) -> None:
             if not cfg.stt_partial:
@@ -57,9 +60,13 @@ async def amain() -> None:
                 partial_state["active"] = True
             text = await transcriber.transcribe(pcm, partial=True)  # type: ignore[union-attr]
             if text:
-                await broadcast(app, {"type": "caption", "id": f"c{partial_state['id']}",
+                cid = f"c{partial_state['id']}"
+                t0 = _time.time()
+                await broadcast(app, {"type": "caption", "id": cid,
                                       "src": kind, "lang": "en", "text": text,
-                                      "final": False, "t0": _time.time(), "t1": _time.time()})
+                                      "final": False, "t0": t0, "t1": t0})
+                times[cid] = t0
+                sink.save(kind, t0, text)
 
         try:
             async for pcm in stream_utterances(kind, on_partial=_on_partial if cfg.stt_partial else None):
@@ -72,14 +79,20 @@ async def amain() -> None:
                 if not text:
                     continue
                 cid = f"c{caption_id}"
+                t0 = _time.time()
                 await broadcast(app, {"type": "caption", "id": cid, "src": kind,
                                       "lang": "en", "text": text, "final": True,
-                                      "t0": _time.time(), "t1": _time.time()})
+                                      "t0": t0, "t1": t0})
+                times[cid] = t0
+                sink.save(kind, t0, text)
                 if cfg.translate_enabled:
                     indo = await translator.translate_en_id(text)
                     if indo:
                         await broadcast(app, {"type": "translation", "ref": cid,
                                               "text": indo})
+                        src_t0 = times.get(cid)
+                        if src_t0 is not None:
+                            sink.save(kind, src_t0, indo)
                 if kind == "me":
                     hit = matcher.match(text)
                     if hit:

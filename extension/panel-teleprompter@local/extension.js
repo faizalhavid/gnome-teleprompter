@@ -1258,7 +1258,7 @@ export default class PanelTeleprompterExtension extends Extension {
     }
 
     // Mode simple: hanya kalimat aktif + progress bar. Tanpa tombol;
-    // semua kontrol lewat shortcut. Caption/saran/step disembunyikan.
+    // semua kontrol lewat shortcut. Caption tetap tampil; saran/step disembunyikan.
     _toggleSimpleMode() {
         this._simpleMode = !this._simpleMode;
         this._settings.set_boolean('simple-mode-enabled', this._simpleMode);
@@ -1275,6 +1275,11 @@ export default class PanelTeleprompterExtension extends Extension {
             const actorH = Math.max(b.y2 - b.y1, 20);
             h = clamp(Math.round(actorH + 18), 52, 180);
         }
+        if (this._captionLabel?.visible) {
+            // View harus menampung strip caption (caption di END,
+            // margin_bottom 10), jadi minimum = tinggi preset.
+            h = Math.max(h, this._presetH ?? h);
+        }
         if (force || h !== this._viewH) {
             this._viewH = h;
             this._view.set_height(h);
@@ -1288,7 +1293,6 @@ export default class PanelTeleprompterExtension extends Extension {
         this._bar.visible = !this._simpleMode;
         if (this._simpleMode) {
             this._closeQuickEdit();
-            this._captionLabel?.hide();
             this._suggestLabel?.hide();
             this._fitSimpleHeight(true);
         } else {
@@ -1739,8 +1743,6 @@ export default class PanelTeleprompterExtension extends Extension {
     }
 
     _handleEngineMsg(msg) {
-        if (this._simpleMode)
-            return;
         if (msg.type === 'caption') {
             this._showCaption(msg);
         } else if (msg.type === 'translation') {
@@ -1750,6 +1752,9 @@ export default class PanelTeleprompterExtension extends Extension {
                 this._armCaptionHide();
             }
         } else if (msg.type === 'suggestion') {
+            // Mode simple: saran disembunyikan (sesuai desain).
+            if (this._simpleMode)
+                return;
             if (msg.text) {
                 this._suggestLabel.set_text(`💡 ${msg.text}`);
                 this._suggestLabel.show();
@@ -1757,6 +1762,9 @@ export default class PanelTeleprompterExtension extends Extension {
             if (msg.done && !msg.text)
                 this._suggestLabel.hide();
         } else if (msg.type === 'follow') {
+            // Mode simple: voice-follow tidak aktif.
+            if (this._simpleMode)
+                return;
             this._applyFollow(msg);
         }
     }
@@ -1770,6 +1778,8 @@ export default class PanelTeleprompterExtension extends Extension {
         else
             this._captionLabel.remove_style_class_name('tp-caption-partial');
         this._captionLabel.show();
+        if (this._simpleMode)
+            this._fitSimpleHeight(true);
         this._armCaptionHide();
     }
 
@@ -1779,6 +1789,8 @@ export default class PanelTeleprompterExtension extends Extension {
         this._captionHideId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 6000, () => {
             this._captionHideId = 0;
             this._captionLabel?.hide();
+            if (this._simpleMode)
+                this._fitSimpleHeight(true);
             return GLib.SOURCE_REMOVE;
         });
     }
