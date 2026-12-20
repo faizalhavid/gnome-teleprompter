@@ -85,6 +85,21 @@ function applyState() {
         applyFontSize(state.fontSize);
 }
 
+let captionHideTimer = null;
+function armCaptionHide() {
+    if (captionHideTimer)
+        clearTimeout(captionHideTimer);
+    captionHideTimer = setTimeout(() => $('#caption').classList.add('hidden'), 6000);
+}
+function showCaption(msg) {
+    const cap = $('#caption');
+    const who = msg.src === 'me' ? '🎙 ' : '🔊 ';
+    cap.textContent = who + (msg.final === false ? '… ' : '') + msg.text;
+    cap.classList.toggle('partial', msg.final === false);
+    cap.classList.remove('hidden');
+    armCaptionHide();
+}
+
 function send(obj) {
     if (ws && ws.readyState === WebSocket.OPEN)
         ws.send(JSON.stringify({v: 1, ...obj}));
@@ -114,6 +129,14 @@ function connect() {
         } else if (msg.type === 'state') {
             state = {...state, ...msg};
             applyState();
+        } else if (msg.type === 'caption') {
+            showCaption(msg);
+        } else if (msg.type === 'translation') {
+            const cap = $('#caption');
+            if (!cap.classList.contains('hidden')) {
+                cap.textContent += '\n' + msg.text;
+                armCaptionHide();
+            }
         }
     });
 }

@@ -25,6 +25,7 @@ body {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  position: relative;
 }
 
 #banner {
@@ -78,6 +79,20 @@ body {
 .line.gap { height: 14px; padding: 0; }
 .line.current .hl { color: #ffd866; }
 
+#caption {
+  position: absolute;
+  left: 12px; right: 12px; bottom: 12px;
+  text-align: center;
+  font-size: 17px;
+  line-height: 1.4;
+  background: rgba(10,10,12,.78);
+  border-radius: 12px;
+  padding: 8px 14px;
+  pointer-events: none;
+  white-space: pre-line;
+}
+#caption.partial { font-style: italic; opacity: .75; }
+
 #controls {
   display: flex;
   align-items: center;
@@ -114,7 +129,21 @@ body {
   .line.past { color: rgba(0,0,0,.18); }
   .line.current { color: #000; background: rgba(255,190,0,.18); }
   .line.heading { color: #8a6100; }
-  #controls { background: rgba(245,245,247,.95); border-top-color: rgba(0,0,0,.1); }
+  #caption {
+  position: absolute;
+  left: 12px; right: 12px; bottom: 12px;
+  text-align: center;
+  font-size: 17px;
+  line-height: 1.4;
+  background: rgba(10,10,12,.78);
+  border-radius: 12px;
+  padding: 8px 14px;
+  pointer-events: none;
+  white-space: pre-line;
+}
+#caption.partial { font-style: italic; opacity: .75; }
+
+#controls { background: rgba(245,245,247,.95); border-top-color: rgba(0,0,0,.1); }
   #controls button { color: rgba(0,0,0,.85); }
 }
 
