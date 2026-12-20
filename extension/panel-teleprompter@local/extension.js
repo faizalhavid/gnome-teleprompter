@@ -325,6 +325,10 @@ export default class PanelTeleprompterExtension extends Extension {
     }
 
     _openMenu(menu) {
+        if (menu.isOpen) {
+            menu.close();
+            return Clutter.EVENT_STOP;
+        }
         this._closeOtherMenus(menu);
         menu.open(0);
         return Clutter.EVENT_STOP;
