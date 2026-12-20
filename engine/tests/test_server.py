@@ -1,0 +1,62 @@
+import json
+
+import pytest
+from aiohttp.test_utils import TestClient, TestServer
+
+from tp_engine.protocol import parse_message
+from tp_engine.server import create_app
+
+TOKEN = "test-token-123"
+
+
+@pytest.fixture
+async def client():
+    cli = TestClient(TestServer(create_app(TOKEN)))
+    await cli.start_server()
+    yield cli
+    await cli.close()
+
+
+async def test_health(client):
+    resp = await client.get("/health")
+    assert resp.status == 200
+    data = await resp.json()
+    assert data["ok"] is True
+
+
+async def test_ws_without_token_rejected(client):
+    from aiohttp import ClientResponseError
+
+    with pytest.raises(ClientResponseError) as exc:
+        await client.ws_connect("/ws")
+    assert exc.value.status == 401
+
+
+async def test_ws_relay_and_ping(client):
+    c1 = await client.ws_connect(f"/ws?token={TOKEN}")
+    c2 = await client.ws_connect(f"/ws?token={TOKEN}")
+    await c1.send_json({"type": "state", "v": 1, "running": True, "idx": 2})
+    got = await c2.receive()
+    msg = json.loads(got.data)
+    assert msg["type"] == "state" and msg["idx"] == 2
+
+    await c1.send_json({"type": "ping", "v": 1})
+    pong = await c1.receive()
+    assert json.loads(pong.data)["type"] == "pong"
+
+
+async def test_invalid_message_dropped(client):
+    c1 = await client.ws_connect(f"/ws?token={TOKEN}")
+    c2 = await client.ws_connect(f"/ws?token={TOKEN}")
+    await c1.send_str("bukan json")
+    await c1.send_json({"type": "state", "v": 1, "idx": 9})
+    got = await c2.receive()
+    assert json.loads(got.data)["idx"] == 9
+
+
+def test_parse_message():
+    assert parse_message('{"type":"state","v":1}')["type"] == "state"
+    assert parse_message('{"type":"state"}')["v"] == 1
+    assert parse_message('{"type":"hantu","v":1}') is None
+    assert parse_message('{"type":"state","v":99}') is None
+    assert parse_message("[]") is None

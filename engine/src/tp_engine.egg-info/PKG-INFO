@@ -1,0 +1,6 @@
+Metadata-Version: 2.4
+Name: tp-engine
+Version: 0.1.0
+Summary: Panel Teleprompter engine: relay WebSocket, audio/STT/maham (menyusul)
+Requires-Python: >=3.11
+Requires-Dist: aiohttp>=3.9

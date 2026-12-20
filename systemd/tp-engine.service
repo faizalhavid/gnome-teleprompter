@@ -1,0 +1,13 @@
+[Unit]
+Description=Panel Teleprompter engine (relay WebSocket)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/home/shefire/panel-teleprompter/engine/.venv/bin/python -m tp_engine.main
+WorkingDirectory=/home/shefire/panel-teleprompter/engine
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

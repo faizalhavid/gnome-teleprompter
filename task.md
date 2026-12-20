@@ -34,4 +34,9 @@ membutuhkan satu login ulang atau shell `--devkit` (modul ESM ter-cache).
   Uji runtime dua arah di dalam ekstensi masih pending.
 - [x] **T-13 Dokumen protokol** — `docs/protocol.md` dengan contoh tiap
   pesan, aturan backoff, dan hasil spike.
-- [ ] T-09..T-11 (T-11 parsial: hotkey schema+README), T-14..T-37 — belum.
+- [x] **T-14 Kerangka engine** — aiohttp, config TOML + token acak
+  (tersimpan di ~/.config/panel-teleprompter/config.toml), /health,
+  relay WS /ws dengan auth token, unit systemd user terpasang.
+  Bukti: pytest 5/5; systemctl active; kill -9 → Restart=on-failure
+  (NRestarts=1, PID baru, /health OK); log di journalctl --user -u tp-engine.
+- [ ] T-09..T-11 (parsial), T-15..T-37 — belum.
