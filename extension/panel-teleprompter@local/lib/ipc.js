@@ -1,5 +1,5 @@
-// Klien IPC ekstensi <-> engine (WebSocket Soup 3, lihat docs/protocol.md).
-// Membaca host/port/token dari ~/.config/panel-teleprompter/config.toml.
+// IPC client for the extension <-> engine (Soup 3 WebSocket, see docs/protocol.md).
+// Reads host/port/token from ~/.config/panel-teleprompter/config.toml.
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';

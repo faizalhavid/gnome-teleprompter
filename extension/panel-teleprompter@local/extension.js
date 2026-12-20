@@ -14,7 +14,7 @@ import {parseScript} from './lib/parser.js';
 import {TeleprompterIpc, readEngineConfig} from './lib/ipc.js';
 
 const WIN_W = 800;
-const VIEW_H = 230; // bawaan awal; kini preset di VIEW_HEIGHTS
+const VIEW_H = 230; // default; preset now in VIEW_HEIGHTS
 const VIEW_HEIGHTS = {s: 190, m: 280, l: 350};
 const FADE_H = 52;
 const TICK_MS = 16;
@@ -50,7 +50,7 @@ const KEY_NAMES = [
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-// Pengganti St.Adjustment untuk scrolling manual: nilai -> translasi konten.
+// Replacement for St.Adjustment for manual scrolling: value -> content translation.
 class Adjustment {
     constructor(apply, animate) {
         this.value = 0;
@@ -323,7 +323,7 @@ export default class PanelTeleprompterExtension extends Extension {
 
         Main.panel.addToStatusArea(this.uuid, this._button, 0, 'center');
 
-        // Popup mengikuti tombol bila tombol berpindah di panel.
+        // Popup follows the button when the button moves on the panel.
         this._buttonAllocIds = [];
         const onAlloc = () => {
             if (this._win?.visible && !this._drag?.moved)
@@ -404,8 +404,8 @@ export default class PanelTeleprompterExtension extends Extension {
         const cfg = readEngineConfig();
         if (!cfg)
             return;
-        // Jangan salin URL ber-token ke clipboard (tertinggal di sana);
-        // halaman /pair menampilkan QR untuk dipindai HP.
+        // Do not copy the token URL to the clipboard (it stays there);
+        // the /pair page shows a QR code to scan on the phone.
         try {
             Gio.AppInfo.launch_default_for_uri(`${cfg.httpBase}/pair`, null);
         } catch (e) {
@@ -533,7 +533,7 @@ export default class PanelTeleprompterExtension extends Extension {
     }
 
     _buildBarMenus() {
-        // Menu kecepatan: klik kanan pada angka kecepatan.
+        // Speed menu: right-click on a speed number.
         this._speedMenu = this._makeMenu(this._speedLabel);
         for (const preset of [25, 45, 70, 100]) {
             const it = new PopupMenu.PopupMenuItem(`${preset} px/sec`);
@@ -562,7 +562,7 @@ export default class PanelTeleprompterExtension extends Extension {
             return Clutter.EVENT_PROPAGATE;
         });
 
-        // Menu timer: klik kanan pada label waktu.
+        // Timer menu: right-click on the time label.
         this._timerMenu = this._makeMenu(this._timeLabel);
         const resetTimer = new PopupMenu.PopupMenuItem('Reset timer');
         resetTimer.connect('activate', () => {
@@ -592,9 +592,9 @@ export default class PanelTeleprompterExtension extends Extension {
     }
 
     _writeScriptAtomic(text) {
-        // replace_contents menulis via file sementara + rename secara atomik
-        // di dalam Gio sendiri. (GLib.rename mengembalikan 0 saat sukses di
-        // GJS, jadi pola cek !rename() selalu salah — jangan dipakai.)
+        // replace_contents writes via a temporary file + rename atomically
+        // inside Gio itself. (GLib.rename returns 0 on success in GJS,
+        // so the !rename() check pattern is always wrong — do not use it.)
         const file = Gio.File.new_for_path(this._scriptPath);
         const [ok] = file.replace_contents(
             new TextEncoder().encode(text), null, false,
@@ -728,7 +728,7 @@ export default class PanelTeleprompterExtension extends Extension {
     }
 
     // ------------------------------------------------------------------
-    // UI: jendela menggantung di bawah panel
+    // UI: window hangs below the panel
     // ------------------------------------------------------------------
 
     _buildWindow() {
@@ -753,11 +753,11 @@ export default class PanelTeleprompterExtension extends Extension {
             return Clutter.EVENT_PROPAGATE;
         });
 
-        // Area teks. Sengaja Clutter.Actor (bukan St.Widget/St.ScrollView):
-        // get_preferred_height() keduanya mengabaikan fixed height, sehingga
-        // ScrollView selalu setinggi konten (page_size=0, teks tak terlihat).
-        // Clutter.Actor menghormati height tetap, jadi _view selalu 230px
-        // dan konten yang lebih tinggi cukup di-clip + digeser manual.
+        // Text area. Deliberately a Clutter.Actor (not St.Widget/St.ScrollView):
+        // get_preferred_height() of both ignores fixed height, so ScrollView
+        // always sizes to the content (page_size=0, text not visible).
+        // Clutter.Actor respects fixed height, so _view is always 230px
+        // and content taller than that is clipped + scrolled manually.
         this._view = new Clutter.Actor({
             layout_manager: new Clutter.BinLayout(),
             height: this._viewH,
@@ -828,15 +828,16 @@ export default class PanelTeleprompterExtension extends Extension {
         });
         this._applyContentStyle();
         this._content.set_pivot_point(0.5, 0.5);
-        this._scroll = this._content; // alias untuk mirror & diagnostik lama
+        this._scroll = this._content; // alias for mirror & legacy diagnostics
         this._view.add_child(this._content);
 
         this._vadj = new Adjustment(
             v => {
                 if (this._simpleMode) {
-                    // Fast fade, bukan gulir: konten dipasang diam pada
-                    // kalimat aktif; nilai virtual tetap maju oleh tick
-                    // tapi translasi hanya melompat saat kalimat berganti.
+                    // Fast fade instead of scroll: content is pinned to
+                    // the active sentence; the virtual value still
+                    // advances via tick, but translation only jumps
+                    // when the sentence changes.
                     const p = v + this._focusY;
                     let target = v;
                     for (const it of this._items ?? []) {
@@ -855,7 +856,7 @@ export default class PanelTeleprompterExtension extends Extension {
             (v, opts, done) => {
                 this._content.remove_all_transitions();
                 if (this._simpleMode) {
-                    // Lompatan di mode simple = potong langsung + fade opsitas.
+                    // In simple mode, a jump cuts directly + fade.
                     this._content.translation_y = this._contentOffset(v);
                     done();
                     return;
@@ -878,14 +879,14 @@ export default class PanelTeleprompterExtension extends Extension {
             }
             this._sync();
         });
-        // Clutter.Actor tidak punya sinyal 'allocation-changed' (itu vfunc);
-        // perubahan ukuran datang lewat notify::width/height.
+        // Clutter.Actor has no 'allocation-changed' signal (it's a vfunc);
+        // size changes come via notify::width/height.
         this._content.connect('notify::height', () => this._updateRange());
         this._content.connect('notify::width', () => this._updateRange());
 
-        // (Fade atas/bawah dan garis baca dihapus: mengganggu keterbacaan.)
+        // (Fade top/bottom and the reading line were removed: it hurts readability.)
 
-        // Hitung mundur
+        // Count down
         this._cdLabel = new St.Label({
             text: '',
             style_class: 'tp-countdown',
@@ -897,7 +898,7 @@ export default class PanelTeleprompterExtension extends Extension {
         this._cdLabel.set_pivot_point(0.5, 0.5);
         this._view.add_child(this._cdLabel);
 
-        // Strip caption (EN + terjemahan) di bawah area teks.
+        // Caption strip (EN + translation) below the text area.
         this._captionLabel = new St.Label({
             style_class: 'tp-caption',
             x_expand: true,
@@ -911,7 +912,7 @@ export default class PanelTeleprompterExtension extends Extension {
         this._captionLabel.clutter_text.line_wrap = true;
         this._view.add_child(this._captionLabel);
 
-        // Kartu saran Ollama; klik untuk tutup + batalkan generasi.
+        // Ollama suggestion card; click to dismiss + cancel generation.
         this._suggestLabel = new St.Label({
             style_class: 'tp-suggest',
             x_expand: true,
@@ -948,7 +949,7 @@ export default class PanelTeleprompterExtension extends Extension {
         this._track.add_child(this._fill);
         this._win.add_child(this._track);
 
-        // Bar kontrol
+        // Control bar
         this._bar = new St.BoxLayout({style_class: 'tp-bar', x_expand: true});
 
         this._bar.add_child(this._btn({icon: 'media-skip-backward-symbolic'}, () => this._restart()));
@@ -988,7 +989,7 @@ export default class PanelTeleprompterExtension extends Extension {
         this._compactWidgets = this._bar.get_children()
             .filter(c => c !== this._playBtn && c !== this._timeLabel);
 
-        // Baris quick-edit (T-10): St.Entry berisi kalimat aktif.
+        // Quick-edit row (T-10): St.Entry contains the active sentence.
         this._editRow = new St.BoxLayout({style_class: 'tp-edit-row', x_expand: true, visible: false});
         this._editEntry = new St.Entry({x_expand: true, can_focus: true});
         this._editEntry.get_clutter_text().connect('activate', () => this._quickEditSave());
@@ -1022,7 +1023,7 @@ export default class PanelTeleprompterExtension extends Extension {
             b.set_child(new St.Icon({icon_name: content.icon, icon_size: 16}));
         else
             b.set_label(content.text);
-        // Teks bantuan saat hover (St mendukung properti tooltip_text).
+        // Help text on hover (St supports the tooltip_text property).
         const TOOLTIPS = {
             'media-skip-backward-symbolic': 'Restart (Super+Alt+R)',
             'media-playback-start-symbolic': 'Play / Pause (Super+Alt+Space)',
@@ -1052,9 +1053,9 @@ export default class PanelTeleprompterExtension extends Extension {
     }
 
     _applyContentStyle() {
-        // Padding atas/bawah tidak lagi via CSS (tidak dihormati BoxLayout
-        // sehingga baris pertama terpotong di tepi atas); diganti spacer
-        // eksplisit di _loadScript.
+        // Top/bottom padding is no longer set via CSS (not honored by
+        // BoxLayout, so the first line gets clipped at the top); replaced
+        // with an explicit spacer in _loadScript.
         this._content.set_style(`font-size: ${this._fontSize}px;`);
     }
 
@@ -1257,8 +1258,8 @@ export default class PanelTeleprompterExtension extends Extension {
         this._animateTo(clamp(target - this._focusY + 2, 0, max));
     }
 
-    // Mode simple: hanya kalimat aktif + progress bar. Tanpa tombol;
-    // semua kontrol lewat shortcut. Caption tetap tampil; saran/step disembunyikan.
+    // Simple mode: only the active sentence + progress bar. No buttons;
+    // all controls via shortcut. Caption still shown; suggestion/step hidden.
     _toggleSimpleMode() {
         this._simpleMode = !this._simpleMode;
         this._settings.set_boolean('simple-mode-enabled', this._simpleMode);
@@ -1276,8 +1277,8 @@ export default class PanelTeleprompterExtension extends Extension {
             h = clamp(Math.round(actorH + 18), 52, 180);
         }
         if (this._captionLabel?.visible) {
-            // View harus menampung strip caption (caption di END,
-            // margin_bottom 10), jadi minimum = tinggi preset.
+            // View must fit the caption strip (caption at END,
+            // margin_bottom 10), so the minimum is the preset height.
             h = Math.max(h, this._presetH ?? h);
         }
         if (force || h !== this._viewH) {
@@ -1316,7 +1317,7 @@ export default class PanelTeleprompterExtension extends Extension {
         }
     }
 
-    // Panic hide: sembunyi seketika tanpa animasi (untuk share screen).
+    // Panic hide: hide immediately without animation (for share screen).
     _togglePanic() {
         if (this._panicked) {
             this._panicked = false;
@@ -1335,8 +1336,8 @@ export default class PanelTeleprompterExtension extends Extension {
         }
     }
 
-    // Interupsi: jeda + redupkan; tekan lagi lanjut dari kalimat yang sama
-    // (elapsed tidak direset).
+    // Interrupt: pause + dim; press again to resume from the same sentence
+    // (elapsed is not reset).
     _toggleInterrupt() {
         if (!this._win.visible)
             this._showWindow();
@@ -1357,9 +1358,9 @@ export default class PanelTeleprompterExtension extends Extension {
         }
     }
 
-    // Click-through: input region jendela dikosongkan; klik menembus ke
-    // jendela di bawahnya. Keluar dari mode ini lewat hotkey yang sama
-    // (bar kontrol ikut tidak bisa diklik selama mode aktif).
+    // Click-through: the window's input region is removed; clicks pass
+    // through to the window below. Exit this mode via the same hotkey
+    // (the control bar also cannot be clicked while the mode is active).
     _toggleClickThrough() {
         this._clickThrough = !this._clickThrough;
         Main.layoutManager.removeChrome(this._win);
@@ -1421,7 +1422,7 @@ export default class PanelTeleprompterExtension extends Extension {
     }
 
     _quickEditSave() {
-        // Sembunyikan dulu: mencegah penyimpanan ganda bila Enter ditekan cepat.
+        // Hide first: prevent double-saving when Enter is pressed quickly.
         this._editRow.hide();
         const item = this._editItem;
         this._editItem = null;
@@ -1438,7 +1439,7 @@ export default class PanelTeleprompterExtension extends Extension {
             return;
         }
         if (norm === null || norm.slice(item.srcStart, item.srcEnd) !== item.text) {
-            // File berubah sejak dimuat: jangan timpa membabi buta.
+            // The file changed since load: do not overwrite blindly.
             console.log('panel-teleprompter: quick-edit cancelled, script changed on disk');
             this._loadScript(false);
             return;
@@ -1468,7 +1469,7 @@ export default class PanelTeleprompterExtension extends Extension {
     }
 
     // ------------------------------------------------------------------
-    // Naskah
+    // Script
     // ------------------------------------------------------------------
 
     _decodeScript(bytes) {
@@ -1514,7 +1515,7 @@ export default class PanelTeleprompterExtension extends Extension {
                     return text;
             }
         } catch (_e) {
-            // jatuh ke naskah bawaan
+            // falls back to the default script
         }
         return DEFAULT_SCRIPT;
     }
@@ -1568,7 +1569,7 @@ export default class PanelTeleprompterExtension extends Extension {
             ct.ellipsize = Pango.EllipsizeMode.NONE;
 
             if (item.type === 'text') {
-                // *kata* -> kuning tebal
+                // *word* -> bold yellow
                 const esc = GLib.markup_escape_text(item.text, -1);
                 const marked = esc.replace(
                     /\*([^*]+)\*/g,
@@ -1628,18 +1629,18 @@ export default class PanelTeleprompterExtension extends Extension {
     }
 
     // ------------------------------------------------------------------
-    // Highlight & progres
+    // Highlight & progress
     // ------------------------------------------------------------------
 
-    // Posisi anak relatif terhadap _content dari allocation box;
-    // `actor.y` bisa 0 sebelum BoxLayout selesai mengalokasikan anak.
+    // Position children relative to _content based on the allocation box;
+    // `actor.y` can be 0 before BoxLayout finishes allocating children.
     _ay(actor) {
         return actor.get_allocation_box().y1;
     }
 
-    // Titik tengah vertikal aktor: kalimat aktif diletakkan di garis baca
-    // berdasarkan tengahnya, bukan tepinya, agar kalimat yang terbungkus
-    // dua baris tetap nyaman dibaca.
+    // Vertical center point of an actor: the active sentence is placed at
+    // the reading line based on its center, not its edge, so wrapped
+    // two-line sentences remain readable.
     _ac(actor) {
         const b = actor.get_allocation_box();
         return (b.y1 + b.y2) / 2;
@@ -1712,9 +1713,9 @@ export default class PanelTeleprompterExtension extends Extension {
         }
     }
 
-    // WP-X (opsional): sembunyikan saat sesi screencast/remote-access mulai.
-    // API terverifikasi dari source Shell 50: backend.get_remote_access_controller()
-    // dengan sinyal 'new-handle'; handle punya sinyal 'stopped'.
+    // WP-X (optional): hide when the screencast/remote-access session starts.
+    // API verified against Shell 50 source: backend.get_remote_access_controller()
+    // with the 'new-handle' signal; the handle has a 'stopped' signal.
     _watchScreencast() {
         try {
             const controller = global.backend?.get_remote_access_controller?.();
@@ -1752,7 +1753,7 @@ export default class PanelTeleprompterExtension extends Extension {
                 this._armCaptionHide();
             }
         } else if (msg.type === 'suggestion') {
-            // Mode simple: saran disembunyikan (sesuai desain).
+            // Simple mode: suggestion is hidden (per design).
             if (this._simpleMode)
                 return;
             if (msg.text) {
@@ -1762,7 +1763,7 @@ export default class PanelTeleprompterExtension extends Extension {
             if (msg.done && !msg.text)
                 this._suggestLabel.hide();
         } else if (msg.type === 'follow') {
-            // Mode simple: voice-follow tidak aktif.
+            // Simple mode: voice-follow is inactive.
             if (this._simpleMode)
                 return;
             this._applyFollow(msg);
@@ -1852,8 +1853,8 @@ export default class PanelTeleprompterExtension extends Extension {
                 it.actor.remove_style_class_name(`tp-${it.state}`);
                 it.actor.add_style_class_name(`tp-${st}`);
                 it.state = st;
-                // Animasi halus: kalimat aktif sedikit membesar (1.05x),
-                // yang lain kembali ke ukuran normal.
+                // Smooth animation: the active sentence slightly grows (1.05x),
+                // others return to normal size.
                 const s = this._simpleMode ? 1 : (st === 'current' ? 1.05 : 1);
                 it.actor.remove_all_transitions();
                 const scaleEase = {
@@ -1871,7 +1872,7 @@ export default class PanelTeleprompterExtension extends Extension {
         if (this._simpleMode)
             this._fitSimpleHeight();
 
-        // Penanda jeda: berhenti sejenak saat baris [pause] mencapai garis baca
+        // Pause marker: stop briefly when the [pause] line reaches the reading line
         const cur = this._items[idx];
         if (this._running && cur?.type === 'pause' && !cur.done) {
             cur.done = true;
@@ -1922,7 +1923,7 @@ export default class PanelTeleprompterExtension extends Extension {
     }
 
     // ------------------------------------------------------------------
-    // Kontrol pemutaran
+    // Playback controls
     // ------------------------------------------------------------------
 
     _togglePlay() {
@@ -2084,7 +2085,7 @@ export default class PanelTeleprompterExtension extends Extension {
             pos = 0;
 
         if (dir < 0) {
-            // jika sudah jauh dari awal kalimat, kembali ke awal kalimat dulu
+            // if already far from the first sentence, return to the start of the first sentence first
             const curY = this._ac(this._items[sel[pos]].actor);
             if (p - curY <= 30)
                 pos = Math.max(0, pos - 1);

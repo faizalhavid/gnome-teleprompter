@@ -89,7 +89,7 @@ export default class PanelTeleprompterPreferences extends ExtensionPreferences {
         const settings = this.getSettings();
         const page = new Adw.PreferencesPage({title: 'Panel Teleprompter'});
 
-        // --- Tampilan ---
+        // --- Appearance ---
         const gView = new Adw.PreferencesGroup({title: 'Appearance', description: 'Theme, size, and readability'});
         gView.add(comboRow(settings, 'theme', 'Theme', 'Window color preset',
             ['auto', 'gelap', 'terang', 'kontras'], ['Automatic (system)', 'Dark', 'Light', 'High contrast']));
@@ -100,7 +100,7 @@ export default class PanelTeleprompterPreferences extends ExtensionPreferences {
         gView.add(switchRow(settings, 'mirror', 'Mirror', 'Flip text for a beam splitter'));
         page.add(gView);
 
-        // --- Perilaku ---
+        // --- Behavior ---
         const gPlay = new Adw.PreferencesGroup({title: 'Playback'});
         gPlay.add(spinRow(settings, 'speed', 'Initial speed (px/sec)', 'Initial scroll speed', 10, 200, 5));
         gPlay.add(spinRow(settings, 'countdown-seconds', 'Countdown (seconds)', 'Pause before starting from the beginning', 1, 10));
@@ -110,7 +110,7 @@ export default class PanelTeleprompterPreferences extends ExtensionPreferences {
         gPlay.add(switchRow(settings, 'simple-mode-enabled', 'Simple mode', 'Only the active sentence + progress bar; control by shortcut only'));
         page.add(gPlay);
 
-        // --- Naskah ---
+        // --- Script ---
         const gScript = new Adw.PreferencesGroup({title: 'Script'});
         const pathRow = new Adw.ActionRow({
             title: 'Main script file',
@@ -126,7 +126,7 @@ export default class PanelTeleprompterPreferences extends ExtensionPreferences {
         gScript.add(editorRow);
         page.add(gScript);
 
-        // --- Pintasan ---
+        // --- Shortcuts ---
         const gKeys = new Adw.PreferencesGroup({
             title: 'Shortcuts',
             description: 'All use Super+Alt',

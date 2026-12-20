@@ -81,9 +81,9 @@
 
 /* Garis baca */
 .tp-focusline { height: 0px; background-color: transparent; }
-/* Penanda sudah dihapus dari JS; aturan ini menyembunyikannya di sesi
-   yang masih memakai modul lama yang ter-cache, cukup reload CSS
-   (disable/enable) tanpa logout. */
+/* The marker was removed from JS; this rule hides it for sessions
+   still using the old cached module, so just reload CSS
+   (disable/enable) without logout. */
 .tp-marker { color: transparent; font-size: 0px; }
 
 .tp-countdown {

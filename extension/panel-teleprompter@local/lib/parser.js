@@ -1,8 +1,8 @@
-// Parser naskah teleprompter — JS murni, tanpa import gi://, bisa dites Node.
-// Item hasil parse:
+// Parser for teleprompter scripts — pure JS, no gi:// imports, testable in Node.
+// Parse result items:
 //   {idx, type/kind, text?, sec?, srcLine, srcStart, srcEnd}
-// srcStart/srcEnd adalah offset karakter pada teks yang sudah dinormalisasi
-// (CR dibuang), dipakai quick-edit untuk menulis balik secara akurat.
+// srcStart/srcEnd are character offsets in the normalized text
+// (CR removed), used by quick-edit to write back accurately.
 
 export function splitSentences(line) {
     return line
