@@ -29,9 +29,11 @@ membutuhkan satu login ulang atau shell `--devkit` (modul ESM ter-cache).
 - [x] **T-08 Click-through** — toggle `Super+Alt+c`: chrome di-remove lalu
   `addChrome(this._win, {affectsInputRegion:false})`, area teks
   non-reaktif; hotkey yang sama keluar dari mode. Verifikasi runtime pending.
-- [x] **T-12 Spike S2 (parsial)** — `Soup-3.0.typelib` + simbol
-  `soup_session_websocket_connect_async` terkonfirmasi ada di Shell 50.
-  Uji runtime dua arah di dalam ekstensi masih pending.
+- [x] **T-12 Spike S2** — runtime terbukti di shell --devkit: ekstensi
+  tersambung via Soup, dan cmd dari klien web dijalankan lalu state-nya
+  ter-relay kembali. Signature benar Soup3:
+  websocket_connect_async(msg:Soup.Message, origin, protocols,
+  io_priority, cancellable, callback).
 - [x] **T-13 Dokumen protokol** — `docs/protocol.md` dengan contoh tiap
   pesan, aturan backoff, dan hasil spike.
 - [x] **T-14 Kerangka engine** — aiohttp, config TOML + token acak
@@ -45,6 +47,11 @@ membutuhkan satu login ulang atau shell `--devkit` (modul ESM ter-cache).
   curl /pair 200 berisi <svg>; /ws tanpa token 401; service aktif.
   Catatan: bind default loopback; set host="0.0.0.0" untuk pairing HP.
   Scan QR dengan HP nyata menunggu T-16 web remote.
+- [x] **T-15 Klien IPC ekstensi (`lib/ipc.js`)** — Soup WebSocket ke engine,
+  kirim hello/script/state (throttle 100ms), terima cmd
+  (toggle/panic/speed/jump/restart/mirror/font), reconnect backoff.
+  Bukti runtime devkit: "IPC tersambung", /health clients=1, cmd toggle
+  dari klien Python → relay state running:true kembali.
 - [ ] **T-16 Web remote (UI selesai, KP HP pending)** — web/ vanilla
   (index/app.js/style.css + font Atkinson lokal): render script/state,
   highlight, kontrol (toggle/speed/jump/restart/panic/mirror/font),

@@ -10,6 +10,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import {parseScript} from './lib/parser.js';
+import {TeleprompterIpc} from './lib/ipc.js';
 
 const WIN_W = 800;
 const VIEW_H = 230;
@@ -135,6 +136,12 @@ export default class PanelTeleprompterExtension extends Extension {
 
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this._reposition());
 
+        this._rev = 0;
+        this._ipc = new TeleprompterIpc({
+            onCmd: msg => this._handleCmd(msg),
+        });
+        this._ipc.start();
+
         this._loadScript(true);
         this._updateTime();
     }
@@ -172,6 +179,8 @@ export default class PanelTeleprompterExtension extends Extension {
             this._button = null;
         }
 
+        this._ipc?.stop();
+        this._ipc = null;
         this._items = [];
         this._vadj = null;
         this._settings = null;
@@ -632,6 +641,11 @@ export default class PanelTeleprompterExtension extends Extension {
         this._content.add_child(new Clutter.Actor({height: VIEW_H - FOCUS_Y}));
 
         this._pendingFrac = frac;
+        this._rev++;
+        this._ipc?.sendScript(this._items.map((it, idx) => ({
+            idx, kind: it.type, type: it.type, text: it.text ?? '',
+            sec: it.sec, srcLine: it.srcLine, srcStart: it.srcStart, srcEnd: it.srcEnd,
+        })), this._rev);
         this._updateRange();
         if (frac === 0)
             this._vadj.set_value(0);
@@ -690,7 +704,58 @@ export default class PanelTeleprompterExtension extends Extension {
         if (idx !== this._cur)
             this._setCurrent(idx);
 
+        this._notifyState(frac);
         this._updateTime();
+    }
+
+    _notifyState(frac) {
+        this._ipc?.sendState({
+            running: this._running,
+            idx: this._cur,
+            frac,
+            speed: this._speed,
+            elapsed: this._elapsed,
+            mirror: this._mirror,
+            fontSize: this._fontSize,
+        });
+    }
+
+    _handleCmd(msg) {
+        switch (msg.action) {
+        case 'toggle':
+            this._togglePlay();
+            break;
+        case 'panic':
+            this._togglePanic();
+            break;
+        case 'speed':
+            this._changeSpeed(msg.delta ?? 0);
+            break;
+        case 'jump':
+            this._jump(msg.dir ?? 1);
+            break;
+        case 'restart':
+            this._restart();
+            break;
+        case 'mirror':
+            if (typeof msg.value === 'boolean' && msg.value !== this._mirror)
+                this._toggleMirror();
+            break;
+        case 'font':
+            if (typeof msg.value === 'number')
+                this._setFontSize(msg.value);
+            break;
+        }
+    }
+
+    _setFontSize(value) {
+        const max = this._vadj?.upper - this._vadj?.page_size;
+        const frac = max > 0 ? this._vadj.value / max : 0;
+        this._fontSize = clamp(Math.round(value), FONT_MIN, FONT_MAX);
+        this._settings.set_int('font-size', this._fontSize);
+        this._applyContentStyle();
+        this._pendingFrac = frac;
+        this._notifyState(this._vadj?.value / Math.max(max, 1) || 0);
     }
 
     _setCurrent(idx) {
