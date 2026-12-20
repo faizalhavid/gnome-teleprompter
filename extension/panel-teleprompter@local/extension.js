@@ -833,10 +833,33 @@ export default class PanelTeleprompterExtension extends Extension {
 
         this._vadj = new Adjustment(
             v => {
-                this._content.translation_y = this._contentOffset(v);
+                if (this._simpleMode) {
+                    // Fast fade, bukan gulir: konten dipasang diam pada
+                    // kalimat aktif; nilai virtual tetap maju oleh tick
+                    // tapi translasi hanya melompat saat kalimat berganti.
+                    const p = v + this._focusY;
+                    let target = v;
+                    for (const it of this._items ?? []) {
+                        if (!it.sel)
+                            continue;
+                        if (this._ac(it.actor) <= p)
+                            target = this._ac(it.actor) - this._focusY;
+                        else
+                            break;
+                    }
+                    this._content.translation_y = this._contentOffset(target);
+                } else {
+                    this._content.translation_y = this._contentOffset(v);
+                }
             },
             (v, opts, done) => {
                 this._content.remove_all_transitions();
+                if (this._simpleMode) {
+                    // Lompatan di mode simple = potong langsung + fade opsitas.
+                    this._content.translation_y = this._contentOffset(v);
+                    done();
+                    return;
+                }
                 this._content.ease({
                     translation_y: this._contentOffset(v),
                     duration: opts.duration,
@@ -1793,12 +1816,12 @@ export default class PanelTeleprompterExtension extends Extension {
                 it.state = st;
                 // Animasi halus: kalimat aktif sedikit membesar (1.05x),
                 // yang lain kembali ke ukuran normal.
-                const s = st === 'current' ? 1.05 : 1;
+                const s = this._simpleMode ? 1 : (st === 'current' ? 1.05 : 1);
                 it.actor.remove_all_transitions();
                 const scaleEase = {
                     scale_x: s,
                     scale_y: s,
-                    duration: this._dur(220),
+                    duration: this._dur(this._simpleMode ? 120 : 220),
                     mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
                 };
                 if (this._simpleMode)
