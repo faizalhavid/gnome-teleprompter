@@ -42,7 +42,8 @@ Super+Alt+Spasi mulai/jeda, Super+Alt+Atas/Bawah ubah kecepatan.
 const KEY_NAMES = [
     'toggle-window', 'toggle-play', 'speed-up', 'speed-down',
     'next-line', 'prev-line', 'restart', 'reload', 'panic-hide', 'interrupt',
-    'click-through',
+    'click-through', 'opacity-up', 'opacity-down',
+    'next-heading', 'prev-heading', 'center-window',
 ];
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -110,6 +111,11 @@ export default class PanelTeleprompterExtension extends Extension {
         this._speed = clamp(this._settings.get_int('speed'), SPEED_MIN, SPEED_MAX);
         this._fontSize = clamp(this._settings.get_int('font-size'), FONT_MIN, FONT_MAX);
         this._mirror = this._settings.get_boolean('mirror');
+        this._opacityPct = clamp(this._settings.get_int('opacity'), 70, 100);
+        this._posDx = this._settings.get_int('pos-dx');
+        this._posDy = this._settings.get_int('pos-dy');
+        this._rampStart = 0;
+        this._drag = null;
 
         this._scriptPath = GLib.build_filenamev([GLib.get_home_dir(), 'teleprompter.txt']);
 
@@ -252,10 +258,38 @@ export default class PanelTeleprompterExtension extends Extension {
         });
         this._view.connect('button-press-event', (_a, event) => {
             if (event.get_button() === 1) {
-                this._togglePlay();
+                const [x, y] = event.get_coords();
+                this._drag = {startX: x, startY: y, winX: this._win.x, winY: this._win.y, moved: false};
                 return Clutter.EVENT_STOP;
             }
             return Clutter.EVENT_PROPAGATE;
+        });
+        this._view.connect('motion-event', (_a, event) => {
+            if (!this._drag)
+                return Clutter.EVENT_PROPAGATE;
+            const [x, y] = event.get_coords();
+            const dx = x - this._drag.startX;
+            const dy = y - this._drag.startY;
+            if (!this._drag.moved && Math.hypot(dx, dy) > 12)
+                this._drag.moved = true;
+            if (this._drag.moved) {
+                const mon = Main.layoutManager.primaryMonitor;
+                const nx = clamp(this._drag.winX + dx, mon.x, mon.x + mon.width - 80);
+                const ny = clamp(this._drag.winY + dy, mon.y + Main.panel.height, mon.y + mon.height - 60);
+                this._win.set_position(Math.round(nx), Math.round(ny));
+            }
+            return Clutter.EVENT_STOP;
+        });
+        this._view.connect('button-release-event', (_a, event) => {
+            if (event.get_button() !== 1)
+                return Clutter.EVENT_PROPAGATE;
+            const wasDrag = this._drag?.moved;
+            if (wasDrag)
+                this._savePosition();
+            this._drag = null;
+            if (!wasDrag)
+                this._togglePlay();
+            return Clutter.EVENT_STOP;
         });
         this._view.connect('scroll-event', (_a, event) => {
             const dir = event.get_scroll_direction();
@@ -363,6 +397,7 @@ export default class PanelTeleprompterExtension extends Extension {
         this._mirrorBtn = this._btn({text: '⇋'}, () => this._toggleMirror());
         this._bar.add_child(this._mirrorBtn);
 
+        this._bar.add_child(this._btn({text: '⌂'}, () => this._centerWindow()));
         this._bar.add_child(new St.Widget({x_expand: true}));
 
         this._timeLabel = new St.Label({style_class: 'tp-time', text: '00:00'});
@@ -404,8 +439,10 @@ export default class PanelTeleprompterExtension extends Extension {
         const mon = Main.layoutManager.primaryMonitor;
         if (!mon)
             return;
-        const x = Math.round(mon.x + (mon.width - WIN_W) / 2);
-        const y = mon.y + Main.panel.height;
+        const cx = Math.round(mon.x + (mon.width - WIN_W) / 2);
+        const cy = mon.y + Main.panel.height;
+        const x = clamp(cx + (this._posDx || 0), mon.x, mon.x + mon.width - 80);
+        const y = clamp(cy + (this._posDy || 0), cy, mon.y + mon.height - 60);
         this._win.set_position(x, y);
     }
 
@@ -416,7 +453,7 @@ export default class PanelTeleprompterExtension extends Extension {
         this._win.opacity = 0;
         this._win.translation_y = -28;
         this._win.ease({
-            opacity: 255,
+            opacity: this._baseOpacity(),
             translation_y: 0,
             duration: 240,
             mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
@@ -445,6 +482,66 @@ export default class PanelTeleprompterExtension extends Extension {
             this._showWindow();
     }
 
+    _baseOpacity() {
+        return Math.round((this._opacityPct ?? 100) * 2.55);
+    }
+
+    _centeredPos() {
+        const mon = Main.layoutManager.primaryMonitor;
+        return {
+            x: Math.round(mon.x + (mon.width - WIN_W) / 2),
+            y: mon.y + Main.panel.height,
+        };
+    }
+
+    _savePosition() {
+        const c = this._centeredPos();
+        this._posDx = this._win.x - c.x;
+        this._posDy = this._win.y - c.y;
+        this._settings.set_int('pos-dx', this._posDx);
+        this._settings.set_int('pos-dy', this._posDy);
+    }
+
+    _centerWindow() {
+        this._posDx = 0;
+        this._posDy = 0;
+        this._settings.set_int('pos-dx', 0);
+        this._settings.set_int('pos-dy', 0);
+        this._reposition();
+    }
+
+    _changeOpacity(delta) {
+        this._opacityPct = clamp(this._opacityPct + delta, 70, 100);
+        this._settings.set_int('opacity', this._opacityPct);
+        if (this._win.visible && !this._interrupted && !this._panicked) {
+            this._win.remove_all_transitions();
+            this._win.opacity = this._baseOpacity();
+        }
+    }
+
+    _jumpHeading(dir) {
+        if (!this._vadj?.page_size)
+            return;
+        const p = this._vadj.value + FOCUS_Y;
+        let target = null;
+        for (let i = 0; i < this._items.length; i++) {
+            const it = this._items[i];
+            if (it.type !== 'heading')
+                continue;
+            const c = this._ac(it.actor);
+            if (dir > 0 && c > p + 12) {
+                target = c;
+                break;
+            }
+            if (dir < 0 && c < p - 12)
+                target = c;
+        }
+        if (target === null)
+            return;
+        const max = Math.max(this._vadj.upper - this._vadj.page_size, 0);
+        this._animateTo(clamp(target - FOCUS_Y + 2, 0, max));
+    }
+
     // Panic hide: sembunyi seketika tanpa animasi (untuk share screen).
     _togglePanic() {
         if (this._panicked) {
@@ -471,7 +568,7 @@ export default class PanelTeleprompterExtension extends Extension {
         this._win.remove_all_transitions();
         if (this._interrupted) {
             this._interrupted = false;
-            this._win.opacity = 255;
+            this._win.opacity = this._baseOpacity();
             this._play();
         } else {
             this._interrupted = true;
@@ -864,6 +961,7 @@ export default class PanelTeleprompterExtension extends Extension {
             return;
         this._running = true;
         this._lastTick = GLib.get_monotonic_time();
+        this._rampStart = this._lastTick;
         this._setPlayIcon(true);
         this._dimBar(true);
         this._tickId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, TICK_MS, () => {
@@ -897,7 +995,9 @@ export default class PanelTeleprompterExtension extends Extension {
 
         if (now >= this._pauseUntil) {
             const max = this._vadj.upper - this._vadj.page_size;
-            const v = this._vadj.value + this._speed * dt;
+            const rampT = clamp((now - (this._rampStart || now)) / 0.6e6, 0, 1);
+            const rampFactor = rampT >= 1 ? 1 : 0.25 + 0.75 * rampT;
+            const v = this._vadj.value + this._speed * rampFactor * dt;
             if (max > 0 && v >= max) {
                 this._vadj.set_value(max);
                 this._pause();
@@ -1063,6 +1163,11 @@ export default class PanelTeleprompterExtension extends Extension {
             'panic-hide': () => this._togglePanic(),
             'interrupt': () => this._toggleInterrupt(),
             'click-through': () => this._toggleClickThrough(),
+            'opacity-up': () => this._changeOpacity(5),
+            'opacity-down': () => this._changeOpacity(-5),
+            'next-heading': () => this._jumpHeading(1),
+            'prev-heading': () => this._jumpHeading(-1),
+            'center-window': () => this._centerWindow(),
         };
 
         this._boundKeys = [];

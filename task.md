@@ -57,6 +57,13 @@ membutuhkan satu login ulang atau shell `--devkit` (modul ESM ter-cache).
   highlight, kontrol (toggle/speed/jump/restart/panic/mirror/font),
   Wake Lock, banner putus + reconnect backoff, mode terang mengikuti
   sistem, reduced-motion. Disajikan engine di / dan /static/* (tes 8/8,
-  curl 200 untuk /, app.js, font). KP "diuji di HP nyata <300ms" menunggu
-  T-15 agar cmd benar-benar menggerakkan ekstensi.
-- [ ] T-09..T-11 (parsial), T-15, T-18..T-37 — belum.
+  curl 200 untuk /, app.js, font). Jalur cmd→ekstensi terbukti via T-15;
+  KP tersisa: uji di HP nyata.
+- [x] **T-09 Posisi dan opasitas** — drag area teks (klik tanpa gerak tetap
+  toggle play), offset pos-dx/pos-dy di GSettings, tombol ⌂ +
+  Super+Alt+0 ke tengah, opasitas 70–100% via Super+Alt+o /
+  Super+Alt+Shift+o. Termuat bersih di devkit; interaksi pointer pending.
+- [x] **T-20 Ramp mulai** — faktor kecepatan 0,25→1,0 selama 0,6 dtk pertama.
+- [x] **T-22 Daftar bagian** — heading berikutnya/sebelumnya via
+  Super+Alt+Page_Down/Page_Up, loncat ke titik tengah heading.
+- [ ] T-10, T-11 (parsial), T-18..T-37 — belum.

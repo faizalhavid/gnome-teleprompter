@@ -27,6 +27,9 @@ Pengembangan tanpa logout: `scripts/dev-nested.sh` (shell `--devkit`).
 | `h` | **panic hide**: sembunyi seketika, tekan lagi untuk tampil |
 | `i` | interupsi: jeda + redup, tekan lagi lanjut |
 | `c` | mode tembus klik (klik menembus jendela), tekan lagi keluar |
+| `o` / `Shift+o` | opasitas naik/turun (70–100%) |
+| `Page_Up` / `Page_Down` | loncat antar heading |
+| `0` | kembalikan jendela ke tengah (posisi juga bisa di-drag) |
 
 ## Sintaks naskah
 
