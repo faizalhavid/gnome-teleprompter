@@ -12,6 +12,7 @@ import ipaddress
 import json
 import logging
 import time
+from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from aiohttp import WSMsgType, web
@@ -72,6 +73,7 @@ def create_app(
     idle_timeout_sec: float = 0,
     on_idle: Callable[[], Awaitable[None]] | None = None,
     public_host: str = "",
+    web_dir: Path | None = None,
 ) -> web.Application:
     app = web.Application()
     clients: set[web.WebSocketResponse] = set()
@@ -132,9 +134,29 @@ def create_app(
         )
         return web.Response(text=html, content_type="text/html")
 
+    async def index(request: web.Request) -> web.Response:
+        if web_dir is None:
+            return web.Response(status=404, text="web remote tidak terpasang")
+        f = web_dir / "index.html"
+        if not f.exists():
+            return web.Response(status=404, text="web remote tidak terpasang")
+        return web.FileResponse(f)
+
+    async def static_file(request: web.Request) -> web.Response:
+        if web_dir is None:
+            return web.Response(status=404)
+        target = (web_dir / request.match_info["path"]).resolve()
+        if web_dir.resolve() not in target.parents and target != web_dir.resolve():
+            return web.Response(status=404)
+        if not target.is_file():
+            return web.Response(status=404)
+        return web.FileResponse(target)
+
     app.router.add_get("/health", health)
     app.router.add_get("/ws", websocket)
     app.router.add_get("/pair", pair)
+    app.router.add_get("/", index)
+    app.router.add_get("/static/{path:.*}", static_file)
 
     if idle_timeout_sec > 0 and on_idle is not None:
         async def _start_watcher(app_: web.Application) -> None:

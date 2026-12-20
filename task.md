@@ -45,4 +45,11 @@ membutuhkan satu login ulang atau shell `--devkit` (modul ESM ter-cache).
   curl /pair 200 berisi <svg>; /ws tanpa token 401; service aktif.
   Catatan: bind default loopback; set host="0.0.0.0" untuk pairing HP.
   Scan QR dengan HP nyata menunggu T-16 web remote.
-- [ ] T-09..T-11 (parsial), T-15, T-16, T-18..T-37 — belum.
+- [ ] **T-16 Web remote (UI selesai, KP HP pending)** — web/ vanilla
+  (index/app.js/style.css + font Atkinson lokal): render script/state,
+  highlight, kontrol (toggle/speed/jump/restart/panic/mirror/font),
+  Wake Lock, banner putus + reconnect backoff, mode terang mengikuti
+  sistem, reduced-motion. Disajikan engine di / dan /static/* (tes 8/8,
+  curl 200 untuk /, app.js, font). KP "diuji di HP nyata <300ms" menunggu
+  T-15 agar cmd benar-benar menggerakkan ekstensi.
+- [ ] T-09..T-11 (parsial), T-15, T-18..T-37 — belum.

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Panel Teleprompter — Remote</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div id="banner" class="hidden">Terputus dari engine — mencoba sambung lagi…</div>
+<main id="stage">
+  <div id="scroller"><div id="content"></div></div>
+</main>
+<footer id="controls">
+  <button id="btn-restart" title="Ulang dari awal" aria-label="Ulang dari awal">⏮</button>
+  <button id="btn-prev" title="Kalimat sebelumnya" aria-label="Kalimat sebelumnya">‹</button>
+  <button id="btn-toggle" title="Mulai/jeda" aria-label="Mulai atau jeda">▶</button>
+  <button id="btn-next" title="Kalimat berikutnya" aria-label="Kalimat berikutnya">›</button>
+  <span class="sep"></span>
+  <button id="btn-speed-down" aria-label="Kecepatan turun">−</button>
+  <span id="speed-value">40</span>
+  <button id="btn-speed-up" aria-label="Kecepatan naik">+</button>
+  <span class="sep"></span>
+  <button id="btn-font-down" aria-label="Font lebih kecil">A−</button>
+  <button id="btn-font-up" aria-label="Font lebih besar">A+</button>
+  <button id="btn-mirror" title="Cermin" aria-label="Mode cermin">⇋</button>
+  <span class="flex"></span>
+  <span id="clock">00:00</span>
+  <button id="btn-panic" class="panic" title="Sembunyikan (panic)" aria-label="Panic hide">🙈</button>
+</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -8,10 +8,14 @@ from tp_engine.server import create_app
 
 TOKEN = "test-token-123"
 
+import pathlib
+
+WEB_DIR = pathlib.Path(__file__).resolve().parents[2] / "web"
+
 
 @pytest.fixture
 async def client():
-    cli = TestClient(TestServer(create_app(TOKEN)))
+    cli = TestClient(TestServer(create_app(TOKEN, web_dir=WEB_DIR)))
     await cli.start_server()
     yield cli
     await cli.close()
@@ -52,6 +56,19 @@ async def test_invalid_message_dropped(client):
     await c1.send_json({"type": "state", "v": 1, "idx": 9})
     got = await c2.receive()
     assert json.loads(got.data)["idx"] == 9
+
+
+async def test_web_remote_served(client):
+    resp = await client.get("/")
+    assert resp.status == 200
+    body = await resp.text()
+    assert "/static/app.js" in body
+    js = await client.get("/static/app.js")
+    assert js.status == 200
+    font = await client.get("/static/fonts/AtkinsonHyperlegible-Regular.ttf")
+    assert font.status == 200
+    esc = await client.get("/static/../pyproject.toml")
+    assert esc.status == 404
 
 
 async def test_pair_page_loopback(client):
