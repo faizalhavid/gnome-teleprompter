@@ -573,11 +573,15 @@ export default class PanelTeleprompterExtension extends Extension {
     }
 
     _writeScriptAtomic(text) {
-        const tmpPath = `${this._scriptPath}.tmp`;
-        if (!GLib.file_set_contents(tmpPath, text))
-            throw new Error('file_set_contents failed');
-        if (!GLib.rename(tmpPath, this._scriptPath))
-            throw new Error('rename failed');
+        // replace_contents menulis via file sementara + rename secara atomik
+        // di dalam Gio sendiri. (GLib.rename mengembalikan 0 saat sukses di
+        // GJS, jadi pola cek !rename() selalu salah — jangan dipakai.)
+        const file = Gio.File.new_for_path(this._scriptPath);
+        const [ok] = file.replace_contents(
+            new TextEncoder().encode(text), null, false,
+            Gio.FileCreateFlags.NONE, null);
+        if (!ok)
+            throw new Error('replace_contents failed');
     }
 
     _applyScriptEdit(item, transform) {
@@ -1409,15 +1413,10 @@ export default class PanelTeleprompterExtension extends Extension {
             return;
         }
         const updated = norm.slice(0, item.srcStart) + newText + norm.slice(item.srcEnd);
-        const tmpPath = `${this._scriptPath}.tmp`;
         try {
-            if (!GLib.file_set_contents(tmpPath, updated))
-                throw new Error('file_set_contents failed');
-            if (!GLib.rename(tmpPath, this._scriptPath))
-                throw new Error('rename failed');
+            this._writeScriptAtomic(updated);
         } catch (e) {
             console.error(`panel-teleprompter: quick-edit failed to save: ${e}`);
-            try { GLib.unlink(tmpPath); } catch (_e) { /* abaikan */ }
             return;
         }
         this._loadScript(false);
