@@ -167,19 +167,19 @@ def create_app(
         remote = request.remote or ""
         try:
             if not ipaddress.ip_address(remote).is_loopback:
-                return web.Response(status=403, text="pairing hanya dari localhost")
+                return web.Response(status=403, text="pairing is localhost-only")
         except ValueError:
-            return web.Response(status=403, text="pairing hanya dari localhost")
+            return web.Response(status=403, text="pairing is localhost-only")
         hostport = public_host or request.host
         url = f"ws://{hostport}/ws?token={token}"
         page_url = f"http://{hostport}/?token={token}"
         html = (
             "<!doctype html><title>Panel Teleprompter Pairing</title>"
             "<body style='font-family:sans-serif;text-align:center'>"
-            "<h1>Hubungkan HP/tablet</h1>"
-            "<p>Pindai QR berikut dengan kamera:</p>"
+            "<h1>Connect your phone/tablet</h1>"
+            "<p>Scan this QR code with your camera:</p>"
             f"{_qr_svg(page_url)}"
-            f"<p><a href='{page_url}'>atau buka tautan ini</a></p>"
+            f"<p><a href='{page_url}'>or open this link</a></p>"
             f"<p>WebSocket: {url}</p>"
             "</body>"
         )

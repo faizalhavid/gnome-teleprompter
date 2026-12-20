@@ -23,21 +23,21 @@ const SPEED_MIN = 10, SPEED_MAX = 200, SPEED_STEP = 5;
 const FONT_MIN = 16, FONT_MAX = 56, FONT_STEP = 2;
 const COUNTDOWN_FROM = 3;
 
-const DEFAULT_SCRIPT = `# Selamat datang
-Tulis naskahmu di ~/teleprompter.txt lalu simpan, tampilan akan ikut berubah.
-Satu baris dipecah per kalimat, jadi kalimat yang sedang dibaca menyala sendiri.
+const DEFAULT_SCRIPT = `# Welcome
+Write your script in ~/teleprompter.txt and save; the display updates automatically.
+Each line is split into sentences, so the sentence being read lights up on its own.
 
-# Sintaks
-Beri tanda *kata penting* dengan bintang agar tampil kuning.
-// baris yang diawali dua garis miring adalah catatan pribadi dan tidak ditampilkan
+# Syntax
+Wrap *important words* in asterisks to show them in bold yellow.
+// Lines starting with two slashes are private notes and are not shown
 [pause 3]
-Baris [pause N] menghentikan gulir otomatis selama N detik.
+The [pause N] line stops automatic scrolling for N seconds.
 ---
-Garis tiga strip membuat pemisah antar slide.
+Three dashes make a separator between slides.
 
-# Tombol
-Klik teks untuk mulai atau jeda. Roda mouse untuk geser manual.
-Super+Alt+Spasi mulai/jeda, Super+Alt+Atas/Bawah ubah kecepatan.
+# Controls
+Click the text to play or pause. Use the mouse wheel to scroll manually.
+Super+Alt+Space plays/pauses, Super+Alt+Up/Down changes speed.
 `;
 
 const KEY_NAMES = [
@@ -284,7 +284,7 @@ export default class PanelTeleprompterExtension extends Extension {
         });
         this._button.add_child(this._panelLabel);
         try {
-            this._button.tooltip_text = 'Klik kiri: tampil/sembunyi • Klik kanan: menu';
+            this._button.tooltip_text = 'Left-click: show/hide • Right-click: menu';
         } catch (_e) { /* abaikan */ }
 
         this._button.connect('button-press-event', (_actor, event) => {
@@ -344,7 +344,7 @@ export default class PanelTeleprompterExtension extends Extension {
                 });
                 proc.init_async(null, (src, res) => {
                     try { src.init_finish(res); } catch (e) {
-                        console.error(`panel-teleprompter: editor gagal jalan: ${e}`);
+                        console.error(`panel-teleprompter: editor failed to launch: ${e}`);
                     }
                 });
                 return;
@@ -352,9 +352,9 @@ export default class PanelTeleprompterExtension extends Extension {
             const uri = Gio.File.new_for_path(this._scriptPath).get_uri();
             Gio.AppInfo.launch_default_for_uri(uri, null);
             if (line)
-                console.log(`panel-teleprompter: editor dibuka (baris ${line} tidak diteruskan otomatis)`);
+                console.log(`panel-teleprompter: editor opened (line ${line} tidak diteruskan otomatis)`);
         } catch (e) {
-            console.error(`panel-teleprompter: gagal buka editor: ${e}`);
+            console.error(`panel-teleprompter: failed to open editor: ${e}`);
         }
     }
 
@@ -371,7 +371,7 @@ export default class PanelTeleprompterExtension extends Extension {
         try {
             Gio.AppInfo.launch_default_for_uri(`${cfg.httpBase}/pair`, null);
         } catch (e) {
-            console.error(`panel-teleprompter: gagal buka halaman pairing: ${e}`);
+            console.error(`panel-teleprompter: failed to open pairing page: ${e}`);
         }
     }
 
@@ -385,13 +385,13 @@ export default class PanelTeleprompterExtension extends Extension {
             add(item);
             return item;
         };
-        act(this._running ? '⏸ Jeda' : '▶ Mulai / Jeda', () => this._togglePlay());
-        act('⏮ Ulang dari awal', () => this._restart());
-        act('✎ Edit kalimat aktif', () => this._toggleQuickEdit());
-        act('📄 Buka naskah di editor', () => this._openEditor());
-        act('↻ Muat ulang naskah', () => this._loadScript(false));
+        act(this._running ? '⏸ Pause' : '▶ Play / Pause', () => this._togglePlay());
+        act('⏮ Restart', () => this._restart());
+        act('✎ Edit current sentence', () => this._toggleQuickEdit());
+        act('📄 Open script in editor', () => this._openEditor());
+        act('↻ Reload script', () => this._loadScript(false));
 
-        const scriptSub = new PopupMenu.PopupSubMenuMenuItem('Ganti naskah');
+        const scriptSub = new PopupMenu.PopupSubMenuMenuItem('Switch script');
         const names = this._listScripts();
         for (const name of names) {
             const active = GLib.path_get_basename(this._scriptPath) === name;
@@ -400,10 +400,10 @@ export default class PanelTeleprompterExtension extends Extension {
             scriptSub.menu.addMenuItem(it);
         }
         if (names.length === 0)
-            scriptSub.menu.addMenuItem(new PopupMenu.PopupMenuItem('(folder ~/teleprompter kosong)'));
+            scriptSub.menu.addMenuItem(new PopupMenu.PopupMenuItem('(~/teleprompter folder is empty)'));
         menu.addMenuItem(scriptSub);
 
-        const viewSub = new PopupMenu.PopupSubMenuMenuItem('Tampilan');
+        const viewSub = new PopupMenu.PopupSubMenuMenuItem('Appearance');
         for (const [key, label] of [['gelap', 'Gelap'], ['terang', 'Terang'], ['kontras', 'Kontras tinggi']]) {
             const it = new PopupMenu.PopupMenuItem(`${this._theme === key ? '✓ ' : ''}${label}`);
             it.connect('activate', () => {
@@ -413,32 +413,32 @@ export default class PanelTeleprompterExtension extends Extension {
             });
             viewSub.menu.addMenuItem(it);
         }
-        for (const [key, label] of [['s', 'Tinggi S'], ['m', 'Tinggi M'], ['l', 'Tinggi L']]) {
+        for (const [key, label] of [['s', 'Height S'], ['m', 'Height M'], ['l', 'Height L']]) {
             const it = new PopupMenu.PopupMenuItem(`${this._heightPreset === key ? '✓ ' : ''}${label}`);
             it.connect('activate', () => this._settings.set_string('height-preset', key));
             viewSub.menu.addMenuItem(it);
         }
-        const mirrorItem = new PopupMenu.PopupSwitchMenuItem('Cermin', this._mirror);
+        const mirrorItem = new PopupMenu.PopupSwitchMenuItem('Mirror', this._mirror);
         mirrorItem.connect('toggled', (_i, state) => {
             if (state !== this._mirror)
                 this._toggleMirror();
         });
         viewSub.menu.addMenuItem(mirrorItem);
-        const ctItem = new PopupMenu.PopupSwitchMenuItem('Tembus klik', this._clickThrough);
+        const ctItem = new PopupMenu.PopupSwitchMenuItem('Click-through', this._clickThrough);
         ctItem.connect('toggled', () => this._toggleClickThrough());
         viewSub.menu.addMenuItem(ctItem);
         for (const pct of [65, 80, 90, 100]) {
-            const it = new PopupMenu.PopupMenuItem(`${this._opacityPct === pct ? '✓ ' : ''}Opasitas ${pct}%`);
+            const it = new PopupMenu.PopupMenuItem(`${this._opacityPct === pct ? '✓ ' : ''}Opacity ${pct}%`);
             it.connect('activate', () => this._setOpacity(pct));
             viewSub.menu.addMenuItem(it);
         }
         menu.addMenuItem(viewSub);
 
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        act('🙈 Sembunyikan sekarang', () => this._togglePanic());
-        act('📱 Tampilkan di HP…', () => this._showOnPhone());
+        act('🙈 Hide now', () => this._togglePanic());
+        act('📱 Show on phone…', () => this._showOnPhone());
         if (this._ipcConnected) {
-            const trItem = new PopupMenu.PopupSwitchMenuItem('Transkrip suara', this._audioOn);
+            const trItem = new PopupMenu.PopupSwitchMenuItem('Audio transcript', this._audioOn);
             trItem.connect('toggled', (_i, state) => {
                 this._audioOn = state;
                 this._ipc?.sendCommand(state ? 'audio_start' : 'audio_stop');
@@ -446,7 +446,7 @@ export default class PanelTeleprompterExtension extends Extension {
             menu.addMenuItem(trItem);
         }
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        act('⚙ Pengaturan…', () => this.openPreferences());
+        act('⚙ Preferences…', () => this.openPreferences());
     }
 
     _setOpacity(pct) {
@@ -483,7 +483,7 @@ export default class PanelTeleprompterExtension extends Extension {
         // Menu kecepatan: klik kanan pada angka kecepatan.
         this._speedMenu = this._makeMenu(this._speedLabel);
         for (const preset of [25, 45, 70, 100]) {
-            const it = new PopupMenu.PopupMenuItem(`${preset} px/detik`);
+            const it = new PopupMenu.PopupMenuItem(`${preset} px/sec`);
             it.connect('activate', () => {
                 this._speed = clamp(preset, SPEED_MIN, SPEED_MAX);
                 this._settings.set_int('speed', this._speed);
@@ -493,7 +493,7 @@ export default class PanelTeleprompterExtension extends Extension {
             });
             this._speedMenu.addMenuItem(it);
         }
-        const reset = new PopupMenu.PopupMenuItem('Atur ulang (45)');
+        const reset = new PopupMenu.PopupMenuItem('Reset (45)');
         reset.connect('activate', () => {
             this._speed = 45;
             this._settings.set_int('speed', 45);
@@ -521,7 +521,7 @@ export default class PanelTeleprompterExtension extends Extension {
         this._timerMenu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         for (const mins of [0, 2, 3, 5, 7, 10]) {
             const it = new PopupMenu.PopupMenuItem(
-                mins === 0 ? 'Target durasi: nonaktif' : `Target durasi: ${mins} menit`);
+                mins === 0 ? 'Target duration: off' : `Target duration: ${mins} min`);
             it.connect('activate', () => {
                 this._targetMinutes = mins;
                 this._settings.set_int('target-minutes', mins);
@@ -541,9 +541,9 @@ export default class PanelTeleprompterExtension extends Extension {
     _writeScriptAtomic(text) {
         const tmpPath = `${this._scriptPath}.tmp`;
         if (!GLib.file_set_contents(tmpPath, text))
-            throw new Error('file_set_contents gagal');
+            throw new Error('file_set_contents failed');
         if (!GLib.rename(tmpPath, this._scriptPath))
-            throw new Error('rename gagal');
+            throw new Error('rename failed');
     }
 
     _applyScriptEdit(item, transform) {
@@ -551,11 +551,11 @@ export default class PanelTeleprompterExtension extends Extension {
         try {
             norm = this._readNormalized();
         } catch (e) {
-            console.error(`panel-teleprompter: edit gagal baca: ${e}`);
+            console.error(`panel-teleprompter: edit failed to read: ${e}`);
             return;
         }
         if (norm === null || norm.slice(item.srcStart, item.srcEnd) !== item.text) {
-            console.log('panel-teleprompter: edit dibatalkan, naskah berubah di disk');
+            console.log('panel-teleprompter: edit cancelled, script changed on disk');
             this._loadScript(false);
             return;
         }
@@ -567,7 +567,7 @@ export default class PanelTeleprompterExtension extends Extension {
             this._undoText = norm;
             this._writeScriptAtomic(updated);
         } catch (e) {
-            console.error(`panel-teleprompter: edit gagal simpan: ${e}`);
+            console.error(`panel-teleprompter: edit failed to save: ${e}`);
             return;
         }
         this._loadScript(false);
@@ -581,7 +581,7 @@ export default class PanelTeleprompterExtension extends Extension {
             this._undoText = null;
             this._writeScriptAtomic(text);
         } catch (e) {
-            console.error(`panel-teleprompter: urungkan gagal: ${e}`);
+            console.error(`panel-teleprompter: undo failed: ${e}`);
             return;
         }
         this._loadScript(false);
@@ -612,26 +612,26 @@ export default class PanelTeleprompterExtension extends Extension {
             item.connect('activate', () => fn());
             menu.addMenuItem(item);
         };
-        act('✎ Edit kalimat ini', () => {
+        act('✎ Edit this sentence', () => {
             if (!this._ctxItem)
                 return;
             this._cur = this._items.indexOf(this._ctxItem);
             this._sync();
             this._toggleQuickEdit();
         });
-        act('▶ Mulai dari sini', () => {
+        act('▶ Start from here', () => {
             if (!this._ctxItem)
                 return;
             const max = Math.max(this._vadj.upper - this._vadj.page_size, 0);
             this._animateTo(clamp(this._ac(this._ctxItem.actor) - this._focusY + 2, 0, max));
             this._play();
         });
-        act('⧉ Salin kalimat', () => {
+        act('⧉ Copy sentence', () => {
             if (this._ctxItem)
                 this._copyText(this._ctxItem.text);
         });
-        act('📄 Buka di editor', () => this._openEditor(this._ctxItem?.srcLine));
-        act('⏸ Sisipkan [pause] setelah baris ini', () => {
+        act('📄 Open in editor', () => this._openEditor(this._ctxItem?.srcLine));
+        act('⏸ Insert [pause] after this line', () => {
             const item = this._ctxItem;
             if (!item)
                 return;
@@ -642,7 +642,7 @@ export default class PanelTeleprompterExtension extends Extension {
                 return norm.slice(0, at) + `\n[pause ${this._pauseDefault ?? 3}]` + norm.slice(at);
             });
         });
-        act('⭐ Tandai penting', () => {
+        act('⭐ Mark important', () => {
             const item = this._ctxItem;
             if (!item)
                 return;
@@ -653,7 +653,7 @@ export default class PanelTeleprompterExtension extends Extension {
                 return norm.slice(0, it.srcStart) + repl + norm.slice(it.srcEnd);
             });
         });
-        act('// Jadikan komentar', () => {
+        act('// Turn into comment', () => {
             const item = this._ctxItem;
             if (!item)
                 return;
@@ -661,7 +661,7 @@ export default class PanelTeleprompterExtension extends Extension {
                 norm.slice(0, it.srcStart) + `\n// ${it.text}\n` + norm.slice(it.srcEnd));
         });
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        act('↩ Urungkan edit terakhir', () => this._undoScriptEdit());
+        act('↩ Undo last edit', () => this._undoScriptEdit());
         return menu;
     }
 
@@ -873,7 +873,7 @@ export default class PanelTeleprompterExtension extends Extension {
 
         this._bar.add_child(this._btn({text: '−'}, () => this._changeSpeed(-SPEED_STEP)));
         this._speedLabel = new St.Label({style_class: 'tp-value', text: String(this._speed)});
-        try { this._speedLabel.tooltip_text = 'Kecepatan gulir (px/detik) — klik kanan untuk preset'; } catch (_e) { /* abaikan */ }
+        try { this._speedLabel.tooltip_text = 'Scroll speed (px/sec) — right-click for presets'; } catch (_e) { /* abaikan */ }
         this._bar.add_child(this._speedLabel);
         this._bar.add_child(this._btn({text: '+'}, () => this._changeSpeed(+SPEED_STEP)));
 
@@ -889,7 +889,7 @@ export default class PanelTeleprompterExtension extends Extension {
 
         this._bar.add_child(this._btn({text: '🎯'}, () => this._applyPacing()));
         this._timeLabel = new St.Label({style_class: 'tp-time', text: '00:00'});
-        try { this._timeLabel.tooltip_text = 'Waktu berjalan · sisa — klik kanan: reset timer / target durasi'; } catch (_e) { /* abaikan */ }
+        try { this._timeLabel.tooltip_text = 'Elapsed · remaining — right-click: reset timer / target duration'; } catch (_e) { /* abaikan */ }
         this._bar.add_child(this._timeLabel);
         this._bar.add_child(this._btn({text: '✎'}, () => this._toggleQuickEdit()));
         this._bar.add_child(this._btn({icon: 'window-close-symbolic'}, () => this._hideWindow()));
@@ -934,21 +934,21 @@ export default class PanelTeleprompterExtension extends Extension {
             b.set_label(content.text);
         // Teks bantuan saat hover (St mendukung properti tooltip_text).
         const TOOLTIPS = {
-            'media-skip-backward-symbolic': 'Ulang dari awal (Super+Alt+R)',
-            'media-playback-start-symbolic': 'Mulai / Jeda (Super+Alt+Spasi)',
-            'window-close-symbolic': 'Tutup jendela (Super+Alt+T)',
-            '‹': 'Kalimat sebelumnya (Super+Alt+←)',
-            '›': 'Kalimat berikutnya (Super+Alt+→)',
-            '−': 'Kecepatan turun (Super+Alt+↓)',
-            '+': 'Kecepatan naik (Super+Alt+↑)',
-            'A−': 'Perkecil font',
-            'A+': 'Perbesar font',
-            '⇋': 'Cermin (mirror)',
-            '⌂': 'Kembalikan jendela ke tengah (Super+Alt+0)',
-            '✎': 'Quick edit kalimat aktif (Super+Alt+E)',
-            '🎯': 'Sesuaikan kecepatan dengan target durasi (atur di Pengaturan)',
-            '✓': 'Simpan (Enter)',
-            '✗': 'Batal (Esc)',
+            'media-skip-backward-symbolic': 'Restart (Super+Alt+R)',
+            'media-playback-start-symbolic': 'Play / Pause (Super+Alt+Space)',
+            'window-close-symbolic': 'Close window (Super+Alt+T)',
+            '‹': 'Previous sentence (Super+Alt+←)',
+            '›': 'Next sentence (Super+Alt+→)',
+            '−': 'Speed down (Super+Alt+↓)',
+            '+': 'Speed up (Super+Alt+↑)',
+            'A−': 'Smaller font',
+            'A+': 'Larger font',
+            '⇋': 'Mirror text',
+            '⌂': 'Recenter window (Super+Alt+0)',
+            '✎': 'Quick-edit current sentence (Super+Alt+E)',
+            '🎯': 'Match speed to target duration (set in Preferences)',
+            '✓': 'Save (Enter)',
+            '✗': 'Cancel (Esc)',
         };
         const tip = content.tooltip ??
             TOOLTIPS[content.icon ?? content.text] ?? content.text;
@@ -1290,12 +1290,12 @@ export default class PanelTeleprompterExtension extends Extension {
         try {
             norm = this._readNormalized();
         } catch (e) {
-            console.error(`panel-teleprompter: quick-edit gagal baca file: ${e}`);
+            console.error(`panel-teleprompter: quick-edit failed to read file: ${e}`);
             return;
         }
         if (norm === null || norm.slice(item.srcStart, item.srcEnd) !== item.text) {
             // File berubah sejak dimuat: jangan timpa membabi buta.
-            console.log('panel-teleprompter: quick-edit dibatalkan, naskah berubah di disk');
+            console.log('panel-teleprompter: quick-edit cancelled, script changed on disk');
             this._loadScript(false);
             return;
         }
@@ -1303,11 +1303,11 @@ export default class PanelTeleprompterExtension extends Extension {
         const tmpPath = `${this._scriptPath}.tmp`;
         try {
             if (!GLib.file_set_contents(tmpPath, updated))
-                throw new Error('file_set_contents gagal');
+                throw new Error('file_set_contents failed');
             if (!GLib.rename(tmpPath, this._scriptPath))
-                throw new Error('rename gagal');
+                throw new Error('rename failed');
         } catch (e) {
-            console.error(`panel-teleprompter: quick-edit gagal simpan: ${e}`);
+            console.error(`panel-teleprompter: quick-edit failed to save: ${e}`);
             try { GLib.unlink(tmpPath); } catch (_e) { /* abaikan */ }
             return;
         }
@@ -1402,7 +1402,7 @@ export default class PanelTeleprompterExtension extends Extension {
                 });
             });
         } catch (e) {
-            console.error(`panel-teleprompter: gagal memantau file: ${e}`);
+            console.error(`panel-teleprompter: failed to watch file: ${e}`);
         }
     }
 
@@ -1598,7 +1598,7 @@ export default class PanelTeleprompterExtension extends Extension {
                 this._screencastHandles.push({handle, id});
             });
         } catch (e) {
-            console.log(`panel-teleprompter: deteksi screencast nonaktif (${e})`);
+            console.log(`panel-teleprompter: screencast detection disabled (${e})`);
         }
     }
 
@@ -1742,7 +1742,7 @@ export default class PanelTeleprompterExtension extends Extension {
             state = '▶';
 
         const remainingTotal = remaining + this._pauseSecondsLeft();
-        let text = `${fmtTime(this._elapsed)}  ·  sisa ${fmtTime(remainingTotal)}`;
+        let text = `${fmtTime(this._elapsed)}  ·  remaining ${fmtTime(remainingTotal)}`;
         if (this._targetMinutes > 0) {
             const delta = this._elapsed + remainingTotal - this._targetMinutes * 60;
             const sign = delta >= 0 ? '+' : '−';

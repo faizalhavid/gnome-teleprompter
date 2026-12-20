@@ -6,25 +6,25 @@
     <key name="speed" type="i">
       <default>45</default>
       <range min="10" max="200"/>
-      <summary>Kecepatan scroll (piksel per detik)</summary>
+      <summary>Scroll speed (pixels per second)</summary>
     </key>
     <key name="font-size" type="i">
       <default>28</default>
       <range min="16" max="56"/>
-      <summary>Ukuran teks (px)</summary>
+      <summary>Text size (px)</summary>
     </key>
     <key name="mirror" type="b">
       <default>false</default>
-      <summary>Mode cermin (untuk beam splitter)</summary>
+      <summary>Mirror mode (for beam splitter)</summary>
     </key>
 
     <key name="toggle-window" type="as">
       <default><![CDATA[['<Super><Alt>t']]]></default>
-      <summary>Tampilkan / sembunyikan jendela</summary>
+      <summary>Show/hide window</summary>
     </key>
     <key name="toggle-play" type="as">
       <default><![CDATA[['<Super><Alt>space']]]></default>
-      <summary>Mulai / jeda</summary>
+      <summary>Play / pause</summary>
     </key>
     <key name="speed-up" type="as">
       <default><![CDATA[['<Super><Alt>Up']]]></default>
@@ -36,52 +36,52 @@
     </key>
     <key name="next-line" type="as">
       <default><![CDATA[['<Super><Alt>Right']]]></default>
-      <summary>Kalimat berikutnya</summary>
+      <summary>Next sentence</summary>
     </key>
     <key name="prev-line" type="as">
       <default><![CDATA[['<Super><Alt>Left']]]></default>
-      <summary>Kalimat sebelumnya</summary>
+      <summary>Previous sentence</summary>
     </key>
     <key name="restart" type="as">
       <default><![CDATA[['<Super><Alt>r']]]></default>
-      <summary>Ulang dari awal</summary>
+      <summary>Restart</summary>
     </key>
     <key name="reload" type="as">
       <default><![CDATA[['<Super><Alt>l']]]></default>
-      <summary>Muat ulang naskah</summary>
+      <summary>Reload script</summary>
     </key>
     <key name="panic-hide" type="as">
       <default><![CDATA[['<Super><Alt>h']]]></default>
-      <summary>Sembunyikan/tampilkan jendela seketika (panic hide)</summary>
+      <summary>Hide/show window instantly (panic hide)</summary>
     </key>
     <key name="interrupt" type="as">
       <default><![CDATA[['<Super><Alt>i']]]></default>
-      <summary>Interupsi: jeda dan redupkan, tekan lagi untuk lanjut</summary>
+      <summary>Interrupt: pause and dim, press again to resume</summary>
     </key>
-    <key name="pos-dx" type="i"><default>0</default><summary>Offset posisi jendela dari tengah (x)</summary></key>
-    <key name="pos-dy" type="i"><default>0</default><summary>Offset posisi jendela dari tengah (y)</summary></key>
-    <key name="opacity" type="i"><default>100</default><range min="65" max="100"/><summary>Opasitas jendela (%)</summary></key>
-    <key name="opacity-up" type="as"><default><![CDATA[['<Super><Alt>o']]]></default><summary>Opasitas naik</summary></key>
-    <key name="opacity-down" type="as"><default><![CDATA[['<Super><Alt><Shift>o']]]></default><summary>Opasitas turun</summary></key>
-    <key name="next-heading" type="as"><default><![CDATA[['<Super><Alt>Page_Down']]]></default><summary>Loncat ke heading berikutnya</summary></key>
-    <key name="prev-heading" type="as"><default><![CDATA[['<Super><Alt>Page_Up']]]></default><summary>Loncat ke heading sebelumnya</summary></key>
-    <key name="theme" type="s"><default>'auto'</default><summary>Tema jendela: auto/gelap/terang/kontras</summary></key>
-    <key name="target-minutes" type="i"><default>0</default><summary>Target durasi presentasi (menit, 0=nonaktif)</summary></key>
-    <key name="script-name" type="s"><default>''</default><summary>Nama file naskah terakhir di ~/teleprompter/</summary></key>
-    <key name="cycle-theme" type="as"><default><![CDATA[['<Super><Alt>F9']]]></default><summary>Ganti tema jendela</summary></key>
-    <key name="next-script" type="as"><default><![CDATA[['<Super><Alt>n']]]></default><summary>Naskah berikutnya di ~/teleprompter/</summary></key>
-    <key name="voice-follow-enabled" type="b"><default>false</default><summary>Ikuti ucapan pembicara (voice-follow)</summary></key>
-    <key name="suggest" type="as"><default><![CDATA[['<Super><Alt>s']]]></default><summary>Minta saran jawaban dari Ollama</summary></key>
-    <key name="voice-follow" type="as"><default><![CDATA[['<Super><Alt>f']]]></default><summary>Alihkan voice-follow</summary></key>
-    <key name="height-preset" type="s"><default>'m'</default><summary>Tinggi area baca: s/m/l</summary></key>
-    <key name="countdown-seconds" type="i"><default>3</default><range min="1" max="10"/><summary>Detik hitung mundur</summary></key>
-    <key name="pause-default" type="i"><default>3</default><range min="1" max="10"/><summary>Detik jeda bawaan [pause]</summary></key>
-    <key name="editor" type="s"><default>''</default><summary>Editor naskah (kosong = bawaan sistem)</summary></key>
-    <key name="quick-edit" type="as"><default><![CDATA[['<Super><Alt>e']]]></default><summary>Quick edit kalimat aktif (Enter simpan, Esc batal)</summary></key>
-    <key name="center-window" type="as"><default><![CDATA[['<Super><Alt>0']]]></default><summary>Kembalikan jendela ke tengah</summary></key>
+    <key name="pos-dx" type="i"><default>0</default><summary>Window position offset from center (x)</summary></key>
+    <key name="pos-dy" type="i"><default>0</default><summary>Window position offset from center (y)</summary></key>
+    <key name="opacity" type="i"><default>100</default><range min="65" max="100"/><summary>Window opacity (%)</summary></key>
+    <key name="opacity-up" type="as"><default><![CDATA[['<Super><Alt>o']]]></default><summary>Opacity up</summary></key>
+    <key name="opacity-down" type="as"><default><![CDATA[['<Super><Alt><Shift>o']]]></default><summary>Opacity down</summary></key>
+    <key name="next-heading" type="as"><default><![CDATA[['<Super><Alt>Page_Down']]]></default><summary>Jump to next heading</summary></key>
+    <key name="prev-heading" type="as"><default><![CDATA[['<Super><Alt>Page_Up']]]></default><summary>Jump to previous heading</summary></key>
+    <key name="theme" type="s"><default>'auto'</default><summary>Window theme: auto/dark/light/contrast</summary></key>
+    <key name="target-minutes" type="i"><default>0</default><summary>Target presentation duration (minutes, 0=off)</summary></key>
+    <key name="script-name" type="s"><default>''</default><summary>Last script file name in ~/teleprompter/</summary></key>
+    <key name="cycle-theme" type="as"><default><![CDATA[['<Super><Alt>F9']]]></default><summary>Cycle window theme</summary></key>
+    <key name="next-script" type="as"><default><![CDATA[['<Super><Alt>n']]]></default><summary>Next script in ~/teleprompter/</summary></key>
+    <key name="voice-follow-enabled" type="b"><default>false</default><summary>Follow the speaker (voice-follow)</summary></key>
+    <key name="suggest" type="as"><default><![CDATA[['<Super><Alt>s']]]></default><summary>Ask Ollama for answer suggestions</summary></key>
+    <key name="voice-follow" type="as"><default><![CDATA[['<Super><Alt>f']]]></default><summary>Toggle voice-follow</summary></key>
+    <key name="height-preset" type="s"><default>'m'</default><summary>Reading area height: s/m/l</summary></key>
+    <key name="countdown-seconds" type="i"><default>3</default><range min="1" max="10"/><summary>Countdown seconds</summary></key>
+    <key name="pause-default" type="i"><default>3</default><range min="1" max="10"/><summary>Default [pause] seconds</summary></key>
+    <key name="editor" type="s"><default>''</default><summary>Script editor (empty = system default)</summary></key>
+    <key name="quick-edit" type="as"><default><![CDATA[['<Super><Alt>e']]]></default><summary>Quick-edit current sentence (Enter saves, Esc cancels)</summary></key>
+    <key name="center-window" type="as"><default><![CDATA[['<Super><Alt>0']]]></default><summary>Recenter window</summary></key>
     <key name="click-through" type="as">
       <default><![CDATA[['<Super><Alt>c']]]></default>
-      <summary>Mode tembus klik: klik menembus jendela, tekan lagi untuk keluar</summary>
+      <summary>Click-through mode: clicks pass through the window, press again to exit</summary>
     </key>
   </schema>
 </schemalist>

@@ -88,7 +88,7 @@ async def amain() -> None:
         except asyncio.CancelledError:
             raise
         except Exception as e:
-            print(f"audio pipeline {kind} berhenti: {e}", flush=True)
+            print(f"audio pipeline {kind} stopped: {e}", flush=True)
 
     app = create_app(
         cfg.token,
@@ -103,7 +103,7 @@ async def amain() -> None:
     await runner.setup()
     site = web.TCPSite(runner, cfg.host, cfg.port)
     await site.start()
-    print(f"tp-engine berjalan di http://{cfg.host}:{cfg.port} (token di config.toml)", flush=True)
+    print(f"tp-engine running at http://{cfg.host}:{cfg.port} (token in config.toml)", flush=True)
     audio_tasks = []
     if cfg.audio_enabled and transcriber is not None:
         for kind in ("them", "me"):

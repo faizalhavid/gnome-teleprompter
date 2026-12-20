@@ -90,52 +90,52 @@ export default class PanelTeleprompterPreferences extends ExtensionPreferences {
         const page = new Adw.PreferencesPage({title: 'Panel Teleprompter'});
 
         // --- Tampilan ---
-        const gView = new Adw.PreferencesGroup({title: 'Tampilan', description: 'Tema, ukuran, dan keterbacaan'});
-        gView.add(comboRow(settings, 'theme', 'Tema', 'Preset warna jendela',
-            ['auto', 'gelap', 'terang', 'kontras'], ['Otomatis (sistem)', 'Gelap', 'Terang', 'Kontras tinggi']));
-        gView.add(spinRow(settings, 'opacity', 'Opasitas (%)', 'Minimal 65% agar naskah tetap terbaca', 65, 100, 5));
-        gView.add(comboRow(settings, 'height-preset', 'Tinggi area baca', 'Preset jumlah baris yang terlihat',
-            ['s', 'm', 'l'], ['S (3 baris)', 'M (5 baris)', 'L (7 baris)']));
-        gView.add(spinRow(settings, 'font-size', 'Ukuran font (px)', 'Ukuran teks naskah', 16, 56, 2));
-        gView.add(switchRow(settings, 'mirror', 'Cermin', 'Balik teks untuk beam splitter'));
+        const gView = new Adw.PreferencesGroup({title: 'Appearance', description: 'Theme, size, and readability'});
+        gView.add(comboRow(settings, 'theme', 'Theme', 'Window color preset',
+            ['auto', 'gelap', 'terang', 'kontras'], ['Automatic (system)', 'Dark', 'Light', 'High contrast']));
+        gView.add(spinRow(settings, 'opacity', 'Opacity (%)', 'Minimum 65% so the script stays readable', 65, 100, 5));
+        gView.add(comboRow(settings, 'height-preset', 'Reading area height', 'How many lines are visible',
+            ['s', 'm', 'l'], ['S (3 lines)', 'M (5 lines)', 'L (7 lines)']));
+        gView.add(spinRow(settings, 'font-size', 'Font size (px)', 'Script text size', 16, 56, 2));
+        gView.add(switchRow(settings, 'mirror', 'Mirror', 'Flip text for a beam splitter'));
         page.add(gView);
 
         // --- Perilaku ---
-        const gPlay = new Adw.PreferencesGroup({title: 'Perilaku'});
-        gPlay.add(spinRow(settings, 'speed', 'Kecepatan awal (px/detik)', 'Kecepatan gulir awal', 10, 200, 5));
-        gPlay.add(spinRow(settings, 'countdown-seconds', 'Hitung mundur (detik)', 'Jeda sebelum mulai dari awal', 1, 10));
-        gPlay.add(spinRow(settings, 'pause-default', 'Jeda bawaan [pause] (detik)', 'Dipakai untuk [pause] tanpa angka', 1, 10));
-        gPlay.add(spinRow(settings, 'target-minutes', 'Target durasi (menit)', '0 = nonaktif; tombol 🎯 menyesuaikan kecepatan', 0, 120));
-        gPlay.add(switchRow(settings, 'voice-follow-enabled', 'Voice-follow', 'Gulir mengikuti bacaan (butuh engine + audio)'));
+        const gPlay = new Adw.PreferencesGroup({title: 'Playback'});
+        gPlay.add(spinRow(settings, 'speed', 'Initial speed (px/sec)', 'Initial scroll speed', 10, 200, 5));
+        gPlay.add(spinRow(settings, 'countdown-seconds', 'Countdown (seconds)', 'Pause before starting from the beginning', 1, 10));
+        gPlay.add(spinRow(settings, 'pause-default', 'Default [pause] (seconds)', 'Used for [pause] without a number', 1, 10));
+        gPlay.add(spinRow(settings, 'target-minutes', 'Target duration (minutes)', '0 = off; the 🎯 button matches the speed', 0, 120));
+        gPlay.add(switchRow(settings, 'voice-follow-enabled', 'Voice-follow', 'Scroll follows speech (needs engine + audio)'));
         page.add(gPlay);
 
         // --- Naskah ---
-        const gScript = new Adw.PreferencesGroup({title: 'Naskah'});
+        const gScript = new Adw.PreferencesGroup({title: 'Script'});
         const pathRow = new Adw.ActionRow({
-            title: 'File naskah utama',
+            title: 'Main script file',
             subtitle: '~/teleprompter.txt',
         });
         gScript.add(pathRow);
         const editorRow = new Adw.EntryRow({
-            title: 'Editor naskah',
+            title: 'Script editor',
             text: settings.get_string('editor'),
         });
-        editorRow.set_tooltip_text('Kosong = editor bawaan sistem');
+        editorRow.set_tooltip_text('Empty = system default editor');
         editorRow.connect('notify::text', () => settings.set_string('editor', editorRow.get_text().trim()));
         gScript.add(editorRow);
         page.add(gScript);
 
         // --- Pintasan ---
         const gKeys = new Adw.PreferencesGroup({
-            title: 'Pintasan',
-            description: 'Semua memakai Super+Alt',
+            title: 'Shortcuts',
+            description: 'All use Super+Alt',
         });
         const shortcuts = [
-            ['Mulai/Jeda', 'Spasi'], ['Tampilkan/Sembunyikan', 't'],
-            ['Panic hide', 'h'], ['Interupsi', 'i'], ['Quick edit', 'e'],
-            ['Tembus klik', 'c'], ['Anti-lupa: saran AI', 's'],
-            ['Voice-follow', 'f'], ['Naskah berikut', 'n'],
-            ['Kecepatan ±', '↑ / ↓'], ['Kalimat ±', '← / →'],
+            ['Play/Pause', 'Space'], ['Show/Hide', 't'],
+            ['Panic hide', 'h'], ['Interrupt', 'i'], ['Quick edit', 'e'],
+            ['Tembus klik', 'c'], ['Answer suggestions', 's'],
+            ['Voice-follow', 'f'], ['Next script', 'n'],
+            ['Speed ±', '↑ / ↓'], ['Sentence ±', '← / →'],
             ['Heading ±', 'Page_Up / Page_Down'],
         ];
         for (const [title, key] of shortcuts) {
@@ -148,7 +148,7 @@ export default class PanelTeleprompterPreferences extends ExtensionPreferences {
             title: 'Engine',
             description: 'Web remote & AI (systemd user: tp-engine)',
         });
-        const portRow = new Adw.SpinRow({title: 'Port', subtitle: 'Port server engine'});
+        const portRow = new Adw.SpinRow({title: 'Port', subtitle: 'Engine server port'});
         portRow.set_adjustment(new Gtk.Adjustment({
             lower: 1024, upper: 65535, step_increment: 1, page_increment: 10,
         }));
@@ -158,15 +158,15 @@ export default class PanelTeleprompterPreferences extends ExtensionPreferences {
         portRow.connect('notify::value', () => setEngineValue('port', String(Math.round(portRow.get_value()))));
         gEngine.add(portRow);
         const hostRow = new Adw.EntryRow({
-            title: 'Interface bind',
+            title: 'Bind interface',
             text: engineValue('host', '127.0.0.1'),
         });
-        hostRow.set_tooltip_text('127.0.0.1 hanya lokal; 0.0.0.0 untuk pairing HP (jaringan tepercaya)');
+        hostRow.set_tooltip_text('127.0.0.1 is local only; 0.0.0.0 for phone pairing (trusted network)');
         hostRow.connect('apply', () => setEngineValue('host', hostRow.get_text().trim() || '127.0.0.1'));
         gEngine.add(hostRow);
         const tokenRow = new Adw.ActionRow({
-            title: 'Token pairing',
-            subtitle: engineValue('token') ? 'tersimpan di config.toml — klik untuk salin' : 'belum dibuat (engine belum pernah jalan)',
+            title: 'Pairing token',
+            subtitle: engineValue('token') ? 'stored in config.toml — click to copy' : 'not created yet (engine never ran)',
         });
         tokenRow.set_activatable(true);
         tokenRow.connect('activated', () => {
@@ -178,12 +178,12 @@ export default class PanelTeleprompterPreferences extends ExtensionPreferences {
         page.add(gEngine);
 
         // --- AI ---
-        const gAi = new Adw.PreferencesGroup({title: 'AI', description: 'Model lokal opsional'});
-        const sttRow = new Adw.EntryRow({title: 'Model STT', text: engineValue('stt_model', 'base.en')});
+        const gAi = new Adw.PreferencesGroup({title: 'AI', description: 'Optional local models'});
+        const sttRow = new Adw.EntryRow({title: 'STT model', text: engineValue('stt_model', 'base.en')});
         sttRow.connect('apply', () => setEngineValue('stt_model', sttRow.get_text().trim() || 'base.en'));
         gAi.add(sttRow);
         const ollamaRow = new Adw.EntryRow({
-            title: 'Model Ollama',
+            title: 'Ollama model',
             text: engineValue('ollama_model', 'qwen2.5-coder:3b'),
         });
         ollamaRow.connect('apply', () => setEngineValue('ollama_model', ollamaRow.get_text().trim()));
