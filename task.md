@@ -141,8 +141,9 @@ membutuhkan satu login ulang atau shell `--devkit` (modul ESM ter-cache).
   dari setting `editor`; nomor baris dicatat di log (tidak diteruskan).
 - [x] **T-42 Menu konteks bar** — preset kecepatan 25/45/70/100 + atur
   ulang; reset timer + target durasi dari menu timer.
-- [ ] **T-43 Uji menu** — sebagian terverifikasi: konstruksi menu bersih
-  di setiap siklus T-05 (5× enable/disable tanpa error). Tersisa uji
+- [ ] **T-43 Uji menu** — sebagian besar terverifikasi: konstruksi menu
+  bersih di setiap siklus T-05 (5× enable/disable), dialog Preferences
+  terbuka via gnome-extensions prefs di devkit tanpa error. Tersisa uji
   manual: urutan-z menu di atas jendela + buka/tutup interaksi pointer.
 - [x] **D-01 Rata tengah** — set_line_alignment(CENTER) eksplisit per label.
 - [x] **D-02 Penanda aktif** — pill + garis kiri + scale 1,05 dipertahankan;

@@ -63,7 +63,7 @@ export class TeleprompterIpc {
         this._cfg = readEngineConfig();
         this._url = this._cfg?.wsUrl ?? null;
         if (!this._url) {
-            console.log('panel-teleprompter: config engine/token tidak ditemukan, IPC nonaktif');
+            console.log('panel-teleprompter: engine config/token not found, IPC disabled');
             return;
         }
         this._connect();
@@ -87,7 +87,7 @@ export class TeleprompterIpc {
     _scheduleRetry() {
         if (this._stopped || this._retryId)
             return;
-        console.log(`panel-teleprompter: IPC putus, coba lagi dalam ${this._backoff}ms`);
+        console.log(`panel-teleprompter: IPC disconnected, retrying in ${this._backoff}ms`);
         this._retryId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, this._backoff, () => {
             this._retryId = 0;
             this._backoff = Math.min(this._backoff * 2, BACKOFF_MAX);
@@ -131,7 +131,7 @@ export class TeleprompterIpc {
                     else
                         this._onMessage(msg);
                 } catch (e) {
-                    console.log(`panel-teleprompter: pesan IPC tidak valid: ${e}`);
+                    console.log(`panel-teleprompter: invalid IPC message: ${e}`);
                 }
             });
             conn.connect('closed', () => {
@@ -148,10 +148,10 @@ export class TeleprompterIpc {
             if (this._lastState)
                 this._send(this._lastState);
             this._onStatus(true);
-            console.log('panel-teleprompter: IPC tersambung ke engine');
+            console.log('panel-teleprompter: IPC connected to engine');
         } catch (e) {
             if (!this._stopped)
-                console.log(`panel-teleprompter: gagal tersambung ke engine: ${e.message ?? e}`);
+                console.log(`panel-teleprompter: failed to connect to engine: ${e.message ?? e}`);
             this._scheduleRetry();
         }
     }
