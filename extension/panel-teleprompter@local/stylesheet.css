@@ -23,6 +23,8 @@
 .tp-panel-label {
     font-weight: bold;
     padding: 0 6px;
+    min-width: 9em;
+    text-align: center;
 }
 .tp-panel-label.tp-live { color: #ffd866; }
 

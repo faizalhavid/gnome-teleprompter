@@ -317,7 +317,7 @@ export default class PanelTeleprompterExtension extends Extension {
         // Popup mengikuti tombol bila tombol berpindah di panel.
         this._buttonAllocIds = [];
         const onAlloc = () => {
-            if (this._win?.visible)
+            if (this._win?.visible && !this._drag?.moved)
                 this._reposition();
         };
         try {
