@@ -85,6 +85,10 @@ def create_app(
     app["suggester"] = suggester
     app["last_them"] = ""
     app["suggest_task"] = None
+    # Cache pesan terakhir per jenis: klien yang baru bergabung langsung
+    # menerima naskah + state terkini tanpa menunggu ekstensi mengirim ulang.
+    app["last_script"] = None
+    app["last_state"] = None
 
     async def _run_suggest(question: str) -> None:
         from .suggest import load_context
@@ -114,6 +118,9 @@ def create_app(
         await ws.prepare(request)
         clients.add(ws)
         log.info("klien tersambung (%d total)", len(clients))
+        for key in ("last_script", "last_state"):
+            if app.get(key):
+                await ws.send_str(json.dumps(app[key]))
         try:
             async for msg in ws:
                 if msg.type == WSMsgType.TEXT:
@@ -124,6 +131,10 @@ def create_app(
                     if parsed["type"] == "ping":
                         await ws.send_json({"type": "pong", "v": 1})
                         continue
+                    if parsed["type"] == "script":
+                        app["last_script"] = parsed
+                    elif parsed["type"] == "state":
+                        app["last_state"] = parsed
                     # --- kait relay khusus (T-30/T-34) ---
                     if parsed["type"] == "script" and matcher is not None:
                         matcher.set_script(parsed.get("items", []))

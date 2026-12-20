@@ -100,3 +100,19 @@ def test_parse_message():
     assert parse_message('{"type":"hantu","v":1}') is None
     assert parse_message('{"type":"state","v":99}') is None
     assert parse_message("[]") is None
+
+
+async def test_new_client_gets_cached_script_and_state(client):
+    c1 = await client.ws_connect(f"/ws?token={TOKEN}")
+    await c1.send_json({"type": "script", "v": 1, "rev": 1,
+                        "items": [{"idx": 0, "kind": "text", "text": "Halo dunia."}]})
+    await c1.send_json({"type": "state", "v": 1, "idx": 0, "running": False})
+    await c1.close()
+
+    c2 = await client.ws_connect(f"/ws?token={TOKEN}")
+    first = json.loads((await c2.receive()).data)
+    second = json.loads((await c2.receive()).data)
+    types = {first["type"], second["type"]}
+    assert types == {"script", "state"}
+    script = first if first["type"] == "script" else second
+    assert script["items"][0]["text"] == "Halo dunia."
