@@ -291,6 +291,11 @@ export default class PanelTeleprompterExtension extends Extension {
     // UI: panel
     // ------------------------------------------------------------------
 
+    _contentOffset(v) {
+        const extra = this._simpleMode ? (this._viewH / 2 - this._focusY) : 0;
+        return -v + extra;
+    }
+
     _buildPanel() {
         this._button = new PanelMenu.Button(0.5, 'Panel Teleprompter', true);
         this._panelLabel = new St.Label({
@@ -824,13 +829,12 @@ export default class PanelTeleprompterExtension extends Extension {
 
         this._vadj = new Adjustment(
             v => {
-                const extra = this._simpleMode ? (this._viewH / 2 - this._focusY) : 0;
-                this._content.translation_y = -v + extra;
+                this._content.translation_y = this._contentOffset(v);
             },
             (v, opts, done) => {
                 this._content.remove_all_transitions();
                 this._content.ease({
-                    translation_y: -v,
+                    translation_y: this._contentOffset(v),
                     duration: opts.duration,
                     mode: opts.mode,
                     onComplete: done,
