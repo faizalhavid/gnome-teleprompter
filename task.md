@@ -1,0 +1,29 @@
+# Panel Teleprompter v3 — Daftar Tugas
+
+Status: kode T-00/T-01/T-04/T-06/T-07 selesai 20 Des 2026; verifikasi runtime
+membutuhkan satu login ulang atau shell `--devkit` (modul ESM ter-cache).
+
+- [x] **T-00 Repo dan struktur** — repo di `~/panel-teleprompter`, ekstensi di
+  `extension/panel-teleprompter@local`, symlink dari
+  `~/.local/share/gnome-shell/extensions/panel-teleprompter@local`.
+  Backup v2: `panel-teleprompter@local.bak-v2`.
+- [x] **T-01 Loop dev tanpa logout** — `scripts/dev-nested.sh` memakai
+  `gnome-shell --devkit --wayland` (Shell 50 menghapus `--nested`;
+  terverifikasi `--devkit` berjalan, `--display-server` gagal EBUSY).
+- [x] **T-02/T-03 Render, gulir, highlight** — terverifikasi dari screenshot
+  sesi: teks tampil dan bergulir, kalimat aktif berpindah, timer/progress
+  jalan. Catatan: ScrollView diganti scrolling manual (`_vadj` kustom,
+  `page_size = 230` secara konstruksi); KP lama soal `_scroll.get_size()`
+  tidak lagi berlaku harfiah karena `_scroll` kini alias `_content`.
+- [x] **T-04 Ekstrak `lib/parser.js` + unit test** — parser murni tanpa
+  `gi://`, mencatat `srcLine/srcStart/srcEnd`; `bun test` 9/9 lulus
+  (kalimat, desimal 3.5, *kata*, [pause], //, ---, #, gap ganda, CRLF,
+  presisi posisi sumber). Di mesin ini `node` adalah shim Bun.
+- [ ] **T-05 Siklus enable/disable 5×** — menunggu login ulang/devkit.
+- [x] **T-06 Panic hide** — hotkey `Super+Alt+h`: hilang seketika tanpa
+  animasi, gulir dijeda, label panel dikosongkan; tekan lagi memunculkan.
+  Verifikasi runtime pending.
+- [x] **T-07 Interupsi** — hotkey `Super+Alt+i`: jeda + redup ke opasitas
+  110, tekan lagi lanjut dari kalimat sama tanpa reset elapsed.
+  Verifikasi runtime pending.
+- [ ] T-08..T-37 — belum dikerjakan, sesuai urutan plan.

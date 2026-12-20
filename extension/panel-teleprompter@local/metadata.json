@@ -1,0 +1,8 @@
+{
+  "uuid": "panel-teleprompter@local",
+  "name": "Panel Teleprompter",
+  "description": "Teleprompter yang menggantung di bawah panel GNOME. Membaca ~/teleprompter.txt.",
+  "shell-version": ["50"],
+  "settings-schema": "org.gnome.shell.extensions.panel-teleprompter",
+  "version-name": "2.0"
+}

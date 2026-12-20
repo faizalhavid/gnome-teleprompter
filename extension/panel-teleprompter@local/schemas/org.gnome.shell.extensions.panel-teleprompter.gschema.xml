@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.panel-teleprompter"
+          path="/org/gnome/shell/extensions/panel-teleprompter/">
+
+    <key name="speed" type="i">
+      <default>45</default>
+      <range min="10" max="200"/>
+      <summary>Kecepatan scroll (piksel per detik)</summary>
+    </key>
+    <key name="font-size" type="i">
+      <default>28</default>
+      <range min="16" max="56"/>
+      <summary>Ukuran teks (px)</summary>
+    </key>
+    <key name="mirror" type="b">
+      <default>false</default>
+      <summary>Mode cermin (untuk beam splitter)</summary>
+    </key>
+
+    <key name="toggle-window" type="as">
+      <default><![CDATA[['<Super><Alt>t']]]></default>
+      <summary>Tampilkan / sembunyikan jendela</summary>
+    </key>
+    <key name="toggle-play" type="as">
+      <default><![CDATA[['<Super><Alt>space']]]></default>
+      <summary>Mulai / jeda</summary>
+    </key>
+    <key name="speed-up" type="as">
+      <default><![CDATA[['<Super><Alt>Up']]]></default>
+      <summary>Percepat</summary>
+    </key>
+    <key name="speed-down" type="as">
+      <default><![CDATA[['<Super><Alt>Down']]]></default>
+      <summary>Perlambat</summary>
+    </key>
+    <key name="next-line" type="as">
+      <default><![CDATA[['<Super><Alt>Right']]]></default>
+      <summary>Kalimat berikutnya</summary>
+    </key>
+    <key name="prev-line" type="as">
+      <default><![CDATA[['<Super><Alt>Left']]]></default>
+      <summary>Kalimat sebelumnya</summary>
+    </key>
+    <key name="restart" type="as">
+      <default><![CDATA[['<Super><Alt>r']]]></default>
+      <summary>Ulang dari awal</summary>
+    </key>
+    <key name="reload" type="as">
+      <default><![CDATA[['<Super><Alt>l']]]></default>
+      <summary>Muat ulang naskah</summary>
+    </key>
+    <key name="panic-hide" type="as">
+      <default><![CDATA[['<Super><Alt>h']]]></default>
+      <summary>Sembunyikan/tampilkan jendela seketika (panic hide)</summary>
+    </key>
+    <key name="interrupt" type="as">
+      <default><![CDATA[['<Super><Alt>i']]]></default>
+      <summary>Interupsi: jeda dan redupkan, tekan lagi untuk lanjut</summary>
+    </key>
+  </schema>
+</schemalist>

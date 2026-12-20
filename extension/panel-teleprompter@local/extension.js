@@ -1,0 +1,993 @@
+import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
+import Pango from 'gi://Pango';
+import Shell from 'gi://Shell';
+import St from 'gi://St';
+
+import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+import {parseScript} from './lib/parser.js';
+
+const WIN_W = 800;
+const VIEW_H = 230;
+const FOCUS_Y = 92;       // posisi "garis baca" dari atas area teks
+const FADE_H = 52;
+const TICK_MS = 16;
+
+const SPEED_MIN = 10, SPEED_MAX = 200, SPEED_STEP = 5;
+const FONT_MIN = 16, FONT_MAX = 56, FONT_STEP = 2;
+const COUNTDOWN_FROM = 3;
+
+const DEFAULT_SCRIPT = `# Selamat datang
+Tulis naskahmu di ~/teleprompter.txt lalu simpan, tampilan akan ikut berubah.
+Satu baris dipecah per kalimat, jadi kalimat yang sedang dibaca menyala sendiri.
+
+# Sintaks
+Beri tanda *kata penting* dengan bintang agar tampil kuning.
+// baris yang diawali dua garis miring adalah catatan pribadi dan tidak ditampilkan
+[pause 3]
+Baris [pause N] menghentikan gulir otomatis selama N detik.
+---
+Garis tiga strip membuat pemisah antar slide.
+
+# Tombol
+Klik teks untuk mulai atau jeda. Roda mouse untuk geser manual.
+Super+Alt+Spasi mulai/jeda, Super+Alt+Atas/Bawah ubah kecepatan.
+`;
+
+const KEY_NAMES = [
+    'toggle-window', 'toggle-play', 'speed-up', 'speed-down',
+    'next-line', 'prev-line', 'restart', 'reload', 'panic-hide', 'interrupt',
+];
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+// Pengganti St.Adjustment untuk scrolling manual: nilai -> translasi konten.
+class Adjustment {
+    constructor(apply, animate) {
+        this.value = 0;
+        this.upper = 0;
+        this.page_size = VIEW_H;
+        this._apply = apply;
+        this._animate = animate;
+        this._cbs = {};
+    }
+
+    connect(sig, cb) {
+        (this._cbs[sig] ??= []).push(cb);
+    }
+
+    _emit(sig) {
+        for (const cb of this._cbs[sig] ?? [])
+            cb();
+    }
+
+    get _max() {
+        return Math.max(this.upper - this.page_size, 0);
+    }
+
+    set_value(v) {
+        v = clamp(v, 0, this._max);
+        if (v === this.value)
+            return;
+        this.value = v;
+        this._apply(v);
+        this._emit('notify::value');
+    }
+
+    ease(value, opts) {
+        value = clamp(value, 0, this._max);
+        this._animate(value, opts, () => {
+            this.value = value;
+            this._apply(value);
+            this._emit('notify::value');
+            this._emit('changed');
+        });
+    }
+
+    refresh() {
+        this.value = clamp(this.value, 0, this._max);
+        this._apply(this.value);
+        this._emit('changed');
+    }
+}
+
+function fmtTime(sec) {
+    sec = Math.max(0, Math.round(sec));
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+export default class PanelTeleprompterExtension extends Extension {
+    enable() {
+        this._settings = this.getSettings();
+        this._speed = clamp(this._settings.get_int('speed'), SPEED_MIN, SPEED_MAX);
+        this._fontSize = clamp(this._settings.get_int('font-size'), FONT_MIN, FONT_MAX);
+        this._mirror = this._settings.get_boolean('mirror');
+
+        this._scriptPath = GLib.build_filenamev([GLib.get_home_dir(), 'teleprompter.txt']);
+
+        this._items = [];
+        this._cur = -1;
+        this._running = false;
+        this._panicked = false;
+        this._interrupted = false;
+        this._counting = false;
+        this._elapsed = 0;
+        this._lastTick = 0;
+        this._pauseUntil = 0;
+        this._pendingFrac = null;
+        this._timeCache = '';
+        this._tickId = 0;
+        this._cdId = 0;
+        this._reloadId = 0;
+
+        this._buildPanel();
+        this._buildWindow();
+        this._bindKeys();
+        this._watchScript();
+
+        this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this._reposition());
+
+        this._loadScript(true);
+        this._updateTime();
+    }
+
+    disable() {
+        for (const id of [this._tickId, this._cdId, this._reloadId]) {
+            if (id)
+                GLib.Source.remove(id);
+        }
+        this._tickId = this._cdId = this._reloadId = 0;
+
+        for (const name of this._boundKeys ?? [])
+            Main.wm.removeKeybinding(name);
+        this._boundKeys = null;
+
+        if (this._monitorsId) {
+            Main.layoutManager.disconnect(this._monitorsId);
+            this._monitorsId = null;
+        }
+
+        if (this._fileMonitor) {
+            this._fileMonitor.disconnect(this._fileMonitorId);
+            this._fileMonitor.cancel();
+            this._fileMonitor = null;
+        }
+
+        if (this._win) {
+            this._win.remove_all_transitions();
+            Main.layoutManager.removeChrome(this._win);
+            this._win.destroy();
+            this._win = null;
+        }
+        if (this._button) {
+            this._button.destroy();
+            this._button = null;
+        }
+
+        this._items = [];
+        this._vadj = null;
+        this._settings = null;
+    }
+
+    // ------------------------------------------------------------------
+    // UI: panel
+    // ------------------------------------------------------------------
+
+    _buildPanel() {
+        this._button = new PanelMenu.Button(0.5, 'Panel Teleprompter', true);
+        this._panelLabel = new St.Label({
+            text: 'Teleprompter',
+            style_class: 'tp-panel-label',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._button.add_child(this._panelLabel);
+
+        this._button.connect('button-press-event', (_actor, event) => {
+            const btn = event.get_button();
+            if (btn === 1) {
+                this._toggleWindow();
+                return Clutter.EVENT_STOP;
+            }
+            if (btn === 3) {
+                this._loadScript(false);
+                return Clutter.EVENT_STOP;
+            }
+            return Clutter.EVENT_PROPAGATE;
+        });
+
+        Main.panel.addToStatusArea(this.uuid, this._button, 0, 'center');
+    }
+
+    // ------------------------------------------------------------------
+    // UI: jendela menggantung di bawah panel
+    // ------------------------------------------------------------------
+
+    _buildWindow() {
+        this._win = new St.BoxLayout({
+            style_class: 'tp-window',
+            vertical: true,
+            reactive: true,
+            visible: false,
+            width: WIN_W,
+        });
+        this._win.connect('enter-event', () => {
+            if (this._running)
+                this._dimBar(false);
+            return Clutter.EVENT_PROPAGATE;
+        });
+        this._win.connect('leave-event', () => {
+            if (this._running)
+                this._dimBar(true);
+            return Clutter.EVENT_PROPAGATE;
+        });
+
+        // Area teks. Sengaja Clutter.Actor (bukan St.Widget/St.ScrollView):
+        // get_preferred_height() keduanya mengabaikan fixed height, sehingga
+        // ScrollView selalu setinggi konten (page_size=0, teks tak terlihat).
+        // Clutter.Actor menghormati height tetap, jadi _view selalu 230px
+        // dan konten yang lebih tinggi cukup di-clip + digeser manual.
+        this._view = new Clutter.Actor({
+            layout_manager: new Clutter.BinLayout(),
+            height: VIEW_H,
+            width: WIN_W,
+            clip_to_allocation: true,
+            reactive: true,
+        });
+        this._view.connect('button-press-event', (_a, event) => {
+            if (event.get_button() === 1) {
+                this._togglePlay();
+                return Clutter.EVENT_STOP;
+            }
+            return Clutter.EVENT_PROPAGATE;
+        });
+        this._view.connect('scroll-event', (_a, event) => {
+            const dir = event.get_scroll_direction();
+            if (dir === Clutter.ScrollDirection.UP)
+                this._vadj.set_value(this._vadj.value - 60);
+            else if (dir === Clutter.ScrollDirection.DOWN)
+                this._vadj.set_value(this._vadj.value + 60);
+            else
+                return Clutter.EVENT_PROPAGATE;
+            return Clutter.EVENT_STOP;
+        });
+
+        this._content = new St.BoxLayout({
+            vertical: true,
+            x_expand: true,
+            y_align: Clutter.ActorAlign.START,
+        });
+        this._applyContentStyle();
+        this._content.set_pivot_point(0.5, 0.5);
+        this._scroll = this._content; // alias untuk mirror & diagnostik lama
+        this._view.add_child(this._content);
+
+        this._vadj = new Adjustment(
+            v => {
+                this._content.translation_y = -v;
+            },
+            (v, opts, done) => {
+                this._content.remove_all_transitions();
+                this._content.ease({
+                    translation_y: -v,
+                    duration: opts.duration,
+                    mode: opts.mode,
+                    onComplete: done,
+                });
+            });
+        this._vadj.connect('notify::value', () => this._sync());
+        this._vadj.connect('changed', () => {
+            if (this._pendingFrac !== null && this._vadj.page_size > 0) {
+                const max = this._vadj.upper - this._vadj.page_size;
+                if (max > 0) {
+                    this._vadj.set_value(this._pendingFrac * max);
+                    this._pendingFrac = null;
+                }
+            }
+            this._sync();
+        });
+        // Clutter.Actor tidak punya sinyal 'allocation-changed' (itu vfunc);
+        // perubahan ukuran datang lewat notify::width/height.
+        this._content.connect('notify::height', () => this._updateRange());
+        this._content.connect('notify::width', () => this._updateRange());
+
+        // (Fade atas/bawah dan garis baca dihapus: mengganggu keterbacaan.)
+
+        // Hitung mundur
+        this._cdLabel = new St.Label({
+            text: '',
+            style_class: 'tp-countdown',
+            x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER,
+            visible: false,
+            reactive: false,
+        });
+        this._cdLabel.set_pivot_point(0.5, 0.5);
+        this._view.add_child(this._cdLabel);
+
+        this._win.add_child(this._view);
+
+        // Progress
+        this._track = new St.Widget({
+            style_class: 'tp-track',
+            layout_manager: new Clutter.BinLayout(),
+            x_expand: true,
+            height: 3,
+        });
+        this._fill = new St.Widget({
+            style_class: 'tp-fill',
+            width: 0,
+            y_expand: true,
+            x_align: Clutter.ActorAlign.START,
+        });
+        this._track.add_child(this._fill);
+        this._win.add_child(this._track);
+
+        // Bar kontrol
+        this._bar = new St.BoxLayout({style_class: 'tp-bar', x_expand: true});
+
+        this._bar.add_child(this._btn({icon: 'media-skip-backward-symbolic'}, () => this._restart()));
+        this._bar.add_child(this._btn({text: '‹'}, () => this._jump(-1)));
+        this._playBtn = this._btn({icon: 'media-playback-start-symbolic'}, () => this._togglePlay());
+        this._playBtn.add_style_class_name('tp-play');
+        this._bar.add_child(this._playBtn);
+        this._bar.add_child(this._btn({text: '›'}, () => this._jump(+1)));
+
+        this._bar.add_child(new St.Widget({style_class: 'tp-sep'}));
+
+        this._bar.add_child(this._btn({text: '−'}, () => this._changeSpeed(-SPEED_STEP)));
+        this._speedLabel = new St.Label({style_class: 'tp-value', text: String(this._speed)});
+        this._bar.add_child(this._speedLabel);
+        this._bar.add_child(this._btn({text: '+'}, () => this._changeSpeed(+SPEED_STEP)));
+
+        this._bar.add_child(new St.Widget({style_class: 'tp-sep'}));
+
+        this._bar.add_child(this._btn({text: 'A−'}, () => this._changeFont(-FONT_STEP)));
+        this._bar.add_child(this._btn({text: 'A+'}, () => this._changeFont(+FONT_STEP)));
+        this._mirrorBtn = this._btn({text: '⇋'}, () => this._toggleMirror());
+        this._bar.add_child(this._mirrorBtn);
+
+        this._bar.add_child(new St.Widget({x_expand: true}));
+
+        this._timeLabel = new St.Label({style_class: 'tp-time', text: '00:00'});
+        this._bar.add_child(this._timeLabel);
+        this._bar.add_child(this._btn({icon: 'window-close-symbolic'}, () => this._hideWindow()));
+
+        this._win.add_child(this._bar);
+
+        this._applyMirror();
+        Main.layoutManager.addTopChrome(this._win);
+    }
+
+    _btn(content, onClick) {
+        const b = new St.Button({
+            style_class: 'tp-btn',
+            reactive: true,
+            can_focus: true,
+            track_hover: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        if (content.icon)
+            b.set_child(new St.Icon({icon_name: content.icon, icon_size: 16}));
+        else
+            b.set_label(content.text);
+        b.connect('clicked', onClick);
+        return b;
+    }
+
+    _applyContentStyle() {
+        // Padding atas/bawah tidak lagi via CSS (tidak dihormati BoxLayout
+        // sehingga baris pertama terpotong di tepi atas); diganti spacer
+        // eksplisit di _loadScript.
+        this._content.set_style(`font-size: ${this._fontSize}px;`);
+    }
+
+    _reposition() {
+        if (!this._win)
+            return;
+        const mon = Main.layoutManager.primaryMonitor;
+        if (!mon)
+            return;
+        const x = Math.round(mon.x + (mon.width - WIN_W) / 2);
+        const y = mon.y + Main.panel.height;
+        this._win.set_position(x, y);
+    }
+
+    _showWindow() {
+        this._reposition();
+        this._win.remove_all_transitions();
+        this._win.show();
+        this._win.opacity = 0;
+        this._win.translation_y = -28;
+        this._win.ease({
+            opacity: 255,
+            translation_y: 0,
+            duration: 240,
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+        });
+    }
+
+    _hideWindow() {
+        if (!this._win?.visible)
+            return;
+        this._pause();
+        this._cancelCountdown();
+        this._win.remove_all_transitions();
+        this._win.ease({
+            opacity: 0,
+            translation_y: -28,
+            duration: 170,
+            mode: Clutter.AnimationMode.EASE_IN_QUAD,
+            onComplete: () => this._win?.hide(),
+        });
+    }
+
+    _toggleWindow() {
+        if (this._win.visible && this._win.opacity > 0 && this._win.translation_y === 0)
+            this._hideWindow();
+        else
+            this._showWindow();
+    }
+
+    // Panic hide: sembunyi seketika tanpa animasi (untuk share screen).
+    _togglePanic() {
+        if (this._panicked) {
+            this._panicked = false;
+            this._timeCache = '';
+            this._showWindow();
+            this._updateTime();
+        } else {
+            this._panicked = true;
+            this._pause();
+            this._cancelCountdown();
+            this._win.remove_all_transitions();
+            this._win.hide();
+            this._panelLabel.remove_style_class_name('tp-live');
+            this._panelLabel.set_text('Teleprompter');
+        }
+    }
+
+    // Interupsi: jeda + redupkan; tekan lagi lanjut dari kalimat yang sama
+    // (elapsed tidak direset).
+    _toggleInterrupt() {
+        if (!this._win.visible)
+            this._showWindow();
+        this._win.remove_all_transitions();
+        if (this._interrupted) {
+            this._interrupted = false;
+            this._win.opacity = 255;
+            this._play();
+        } else {
+            this._interrupted = true;
+            this._pause();
+            this._cancelCountdown();
+            this._win.ease({
+                opacity: 110,
+                duration: 200,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            });
+        }
+    }
+
+    _dimBar(dim) {
+        this._bar.remove_transition('opacity');
+        this._bar.ease({
+            opacity: dim ? 70 : 255,
+            duration: 300,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+        });
+    }
+
+    // ------------------------------------------------------------------
+    // Naskah
+    // ------------------------------------------------------------------
+
+    _decodeScript(bytes) {
+        // Files edited on Windows are often UTF-16LE/BE (Notepad) or carry a
+        // BOM/CRLF. Decoding those as UTF-8 yields NUL-interleaved text, and
+        // Pango/Clutter.Text stops at the first NUL -- so every line renders
+        // empty even though the window itself opens fine.
+        let label = 'utf-8';
+        if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe)
+            label = 'utf-16le';
+        else if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff)
+            label = 'utf-16be';
+        else if (bytes.length >= 4) {
+            // No BOM: sniff for the NUL pattern of UTF-16LE/BE ASCII text.
+            let evenNul = 0, oddNul = 0;
+            for (let i = 0; i < Math.min(bytes.length, 200); i += 2) {
+                if (bytes[i] === 0)
+                    evenNul++;
+                if (bytes[i + 1] === 0)
+                    oddNul++;
+            }
+            if (oddNul > 4 && evenNul === 0)
+                label = 'utf-16le';
+            else if (evenNul > 4 && oddNul === 0)
+                label = 'utf-16be';
+        }
+        try {
+            return new TextDecoder(label).decode(bytes);
+        } catch (_e) {
+            return new TextDecoder('utf-8').decode(bytes);
+        }
+    }
+
+    _readScript() {
+        try {
+            const file = Gio.File.new_for_path(this._scriptPath);
+            const [ok, bytes] = file.load_contents(null);
+            if (ok) {
+                const text = this._decodeScript(bytes)
+                    .replace(/\u0000/g, '')
+                    .replace(/^\uFEFF/, '');
+                if (text.trim().length > 0)
+                    return text;
+            }
+        } catch (_e) {
+            // jatuh ke naskah bawaan
+        }
+        return DEFAULT_SCRIPT;
+    }
+
+    _watchScript() {
+        try {
+            const file = Gio.File.new_for_path(this._scriptPath);
+            this._fileMonitor = file.monitor_file(Gio.FileMonitorFlags.NONE, null);
+            this._fileMonitorId = this._fileMonitor.connect('changed', (_m, _f, _o, event) => {
+                if (event !== Gio.FileMonitorEvent.CHANGES_DONE_HINT &&
+                    event !== Gio.FileMonitorEvent.CREATED)
+                    return;
+                if (this._reloadId)
+                    GLib.Source.remove(this._reloadId);
+                this._reloadId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 300, () => {
+                    this._reloadId = 0;
+                    this._loadScript(false);
+                    return GLib.SOURCE_REMOVE;
+                });
+            });
+        } catch (e) {
+            console.error(`panel-teleprompter: gagal memantau file: ${e}`);
+        }
+    }
+
+    _parse(raw) {
+        return parseScript(raw);
+    }
+
+    _makeActor(item) {
+        switch (item.type) {
+        case 'gap':
+            return new St.Widget({style_class: 'tp-gap'});
+        case 'divider':
+            return new St.Widget({style_class: 'tp-divider'});
+        default: {
+            const label = new St.Label({
+                style_class: `tp-line tp-${item.type} tp-future`,
+                x_expand: true,
+            });
+            label.set_pivot_point(0.5, 0.5);
+            const ct = label.clutter_text;
+            ct.line_wrap = true;
+            ct.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
+            ct.ellipsize = Pango.EllipsizeMode.NONE;
+
+            if (item.type === 'text') {
+                // *kata* -> kuning tebal
+                const esc = GLib.markup_escape_text(item.text, -1);
+                const marked = esc.replace(
+                    /\*([^*]+)\*/g,
+                    '<span foreground="#ffd866" weight="bold">$1</span>');
+                ct.set_markup(marked);
+            } else {
+                label.set_text(item.text);
+            }
+            return label;
+        }
+        }
+    }
+
+    _loadScript(initial) {
+        const max = this._vadj?.page_size > 0 ? this._vadj.upper - this._vadj.page_size : 0;
+        const frac = !initial && max > 0 ? this._vadj.value / max : 0;
+
+        this._content.destroy_all_children();
+        this._content.add_child(new Clutter.Actor({height: FOCUS_Y}));
+        this._items = this._parse(this._readScript());
+        this._cur = -1;
+        this._timeCache = '';
+
+        for (const it of this._items) {
+            it.sel = it.type === 'text' || it.type === 'heading' || it.type === 'pause';
+            it.done = false;
+            it.state = 'future';
+            it.actor = this._makeActor(it);
+            this._content.add_child(it.actor);
+        }
+        this._content.add_child(new Clutter.Actor({height: VIEW_H - FOCUS_Y}));
+
+        this._pendingFrac = frac;
+        this._updateRange();
+        if (frac === 0)
+            this._vadj.set_value(0);
+        this._updateTime();
+    }
+
+    _updateRange() {
+        if (!this._vadj || !this._content)
+            return;
+        const box = this._content.get_allocation_box();
+        const width = box.x2 > box.x1 ? box.x2 - box.x1 : WIN_W;
+        const [, nat] = this._content.get_preferred_height(width);
+        this._vadj.upper = nat;
+        this._vadj.page_size = VIEW_H;
+        this._vadj.refresh();
+    }
+
+    // ------------------------------------------------------------------
+    // Highlight & progres
+    // ------------------------------------------------------------------
+
+    // Posisi anak relatif terhadap _content dari allocation box;
+    // `actor.y` bisa 0 sebelum BoxLayout selesai mengalokasikan anak.
+    _ay(actor) {
+        return actor.get_allocation_box().y1;
+    }
+
+    // Titik tengah vertikal aktor: kalimat aktif diletakkan di garis baca
+    // berdasarkan tengahnya, bukan tepinya, agar kalimat yang terbungkus
+    // dua baris tetap nyaman dibaca.
+    _ac(actor) {
+        const b = actor.get_allocation_box();
+        return (b.y1 + b.y2) / 2;
+    }
+
+    _sync() {
+        if (!this._vadj || this._vadj.upper <= 0 || this._vadj.page_size <= 0 ||
+            this._items.length === 0)
+            return;
+
+        const max = Math.max(this._vadj.upper - this._vadj.page_size, 0);
+        const frac = max > 0 ? this._vadj.value / max : 0;
+        this._fill.set_width(Math.round(frac * (WIN_W - 36)));
+
+        const p = this._vadj.value + FOCUS_Y;
+        let idx = -1;
+        for (let i = 0; i < this._items.length; i++) {
+            const it = this._items[i];
+            if (!it.sel)
+                continue;
+            if (this._ac(it.actor) <= p)
+                idx = i;
+            else
+                break;
+        }
+        if (idx !== this._cur)
+            this._setCurrent(idx);
+
+        this._updateTime();
+    }
+
+    _setCurrent(idx) {
+        this._cur = idx;
+
+        let nextSel = -1;
+        for (let i = idx + 1; i < this._items.length; i++) {
+            if (this._items[i].sel) {
+                nextSel = i;
+                break;
+            }
+        }
+
+        for (let i = 0; i < this._items.length; i++) {
+            const it = this._items[i];
+            if (!it.sel)
+                continue;
+            const st = i < idx ? 'past' : i === idx ? 'current' : i === nextSel ? 'next' : 'future';
+            if (it.state !== st) {
+                it.actor.remove_style_class_name(`tp-${it.state}`);
+                it.actor.add_style_class_name(`tp-${st}`);
+                it.state = st;
+                // Animasi halus: kalimat aktif sedikit membesar (1.05x),
+                // yang lain kembali ke ukuran normal.
+                const s = st === 'current' ? 1.05 : 1;
+                it.actor.remove_all_transitions();
+                it.actor.ease({
+                    scale_x: s,
+                    scale_y: s,
+                    duration: 220,
+                    mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+                });
+            }
+        }
+
+        // Penanda jeda: berhenti sejenak saat baris [pause] mencapai garis baca
+        const cur = this._items[idx];
+        if (this._running && cur?.type === 'pause' && !cur.done) {
+            cur.done = true;
+            this._pauseUntil = GLib.get_monotonic_time() + cur.sec * 1e6;
+        }
+    }
+
+    _updateTime() {
+        if (!this._timeLabel)
+            return;
+        if (this._panicked) {
+            this._panelLabel.set_text('Teleprompter');
+            return;
+        }
+
+        const now = GLib.get_monotonic_time();
+        const max = this._vadj ? Math.max(this._vadj.upper - this._vadj.page_size, 0) : 0;
+        const remaining = max > 0 ? (max - this._vadj.value) / this._speed : 0;
+        const pausing = now < this._pauseUntil;
+
+        let state = '⏸';
+        if (this._counting)
+            state = '⏳';
+        else if (pausing)
+            state = `⏸ ${Math.ceil((this._pauseUntil - now) / 1e6)}s`;
+        else if (this._running)
+            state = '▶';
+
+        const text = `${fmtTime(this._elapsed)}  ·  sisa ${fmtTime(remaining)}`;
+        const panel = `${state} ${fmtTime(this._elapsed)}`;
+        const key = text + panel;
+        if (key === this._timeCache)
+            return;
+        this._timeCache = key;
+
+        this._timeLabel.set_text(text);
+        this._panelLabel.set_text(panel);
+        if (this._running)
+            this._panelLabel.add_style_class_name('tp-live');
+        else
+            this._panelLabel.remove_style_class_name('tp-live');
+    }
+
+    // ------------------------------------------------------------------
+    // Kontrol pemutaran
+    // ------------------------------------------------------------------
+
+    _togglePlay() {
+        if (!this._win.visible)
+            this._showWindow();
+
+        if (this._running) {
+            this._pause();
+        } else if (this._counting) {
+            this._cancelCountdown();
+        } else if (this._vadj.value < 4 && this._elapsed === 0) {
+            this._startCountdown();
+        } else {
+            this._play();
+        }
+    }
+
+    _setPlayIcon(playing) {
+        this._playBtn.get_child().set_icon_name(
+            playing ? 'media-playback-pause-symbolic' : 'media-playback-start-symbolic');
+    }
+
+    _play() {
+        if (this._running)
+            return;
+        this._running = true;
+        this._lastTick = GLib.get_monotonic_time();
+        this._setPlayIcon(true);
+        this._dimBar(true);
+        this._tickId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, TICK_MS, () => {
+            this._tick();
+            return GLib.SOURCE_CONTINUE;
+        });
+        this._timeCache = '';
+        this._updateTime();
+    }
+
+    _pause() {
+        if (this._tickId) {
+            GLib.Source.remove(this._tickId);
+            this._tickId = 0;
+        }
+        this._running = false;
+        this._pauseUntil = 0;
+        if (this._playBtn)
+            this._setPlayIcon(false);
+        if (this._bar)
+            this._dimBar(false);
+        this._timeCache = '';
+        this._updateTime();
+    }
+
+    _tick() {
+        const now = GLib.get_monotonic_time();
+        const dt = Math.min((now - this._lastTick) / 1e6, 0.1);
+        this._lastTick = now;
+        this._elapsed += dt;
+
+        if (now >= this._pauseUntil) {
+            const max = this._vadj.upper - this._vadj.page_size;
+            const v = this._vadj.value + this._speed * dt;
+            if (max > 0 && v >= max) {
+                this._vadj.set_value(max);
+                this._pause();
+                return;
+            }
+            this._vadj.set_value(v);
+        }
+        this._updateTime();
+    }
+
+    _startCountdown() {
+        this._counting = true;
+        let n = COUNTDOWN_FROM;
+        this._showCount(n);
+        this._cdId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => {
+            n--;
+            if (n <= 0) {
+                this._cdId = 0;
+                this._counting = false;
+                this._cdLabel.hide();
+                this._play();
+                return GLib.SOURCE_REMOVE;
+            }
+            this._showCount(n);
+            return GLib.SOURCE_CONTINUE;
+        });
+        this._timeCache = '';
+        this._updateTime();
+    }
+
+    _showCount(n) {
+        this._cdLabel.set_text(String(n));
+        this._cdLabel.show();
+        this._cdLabel.remove_all_transitions();
+        this._cdLabel.scale_x = this._cdLabel.scale_y = 1.5;
+        this._cdLabel.opacity = 0;
+        this._cdLabel.ease({
+            scale_x: 1,
+            scale_y: 1,
+            opacity: 255,
+            duration: 380,
+            mode: Clutter.AnimationMode.EASE_OUT_BACK,
+        });
+    }
+
+    _cancelCountdown() {
+        if (this._cdId) {
+            GLib.Source.remove(this._cdId);
+            this._cdId = 0;
+        }
+        this._counting = false;
+        this._cdLabel?.hide();
+        this._timeCache = '';
+        this._updateTime();
+    }
+
+    _restart() {
+        this._pause();
+        this._cancelCountdown();
+        this._elapsed = 0;
+        this._pauseUntil = 0;
+        for (const it of this._items)
+            it.done = false;
+        this._animateTo(0);
+        this._timeCache = '';
+        this._updateTime();
+    }
+
+    _animateTo(value) {
+        if (typeof this._vadj.ease === 'function') {
+            this._vadj.ease(value, {
+                duration: 280,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            });
+        } else {
+            this._vadj.set_value(value);
+        }
+    }
+
+    _jump(dir) {
+        const sel = [];
+        this._items.forEach((it, i) => {
+            if (it.sel)
+                sel.push(i);
+        });
+        if (sel.length === 0)
+            return;
+
+        const p = this._vadj.value + FOCUS_Y;
+        let pos = sel.indexOf(this._cur);
+        if (pos < 0)
+            pos = 0;
+
+        if (dir < 0) {
+            // jika sudah jauh dari awal kalimat, kembali ke awal kalimat dulu
+            const curY = this._ac(this._items[sel[pos]].actor);
+            if (p - curY <= 30)
+                pos = Math.max(0, pos - 1);
+        } else {
+            pos = Math.min(sel.length - 1, pos + 1);
+        }
+
+        const target = this._ac(this._items[sel[pos]].actor) - FOCUS_Y + 2;
+        const max = this._vadj.upper - this._vadj.page_size;
+        this._animateTo(clamp(target, 0, Math.max(max, 0)));
+    }
+
+    _changeSpeed(delta) {
+        this._speed = clamp(this._speed + delta, SPEED_MIN, SPEED_MAX);
+        this._settings.set_int('speed', this._speed);
+        this._speedLabel.set_text(String(this._speed));
+        this._timeCache = '';
+        this._updateTime();
+    }
+
+    _changeFont(delta) {
+        const max = this._vadj.upper - this._vadj.page_size;
+        const frac = max > 0 ? this._vadj.value / max : 0;
+
+        this._fontSize = clamp(this._fontSize + delta, FONT_MIN, FONT_MAX);
+        this._settings.set_int('font-size', this._fontSize);
+        this._applyContentStyle();
+        this._pendingFrac = frac;
+    }
+
+    _toggleMirror() {
+        this._mirror = !this._mirror;
+        this._settings.set_boolean('mirror', this._mirror);
+        this._applyMirror(true);
+    }
+
+    _applyMirror(animate = false) {
+        const target = this._mirror ? -1 : 1;
+        if (animate) {
+            this._scroll.ease({
+                scale_x: target,
+                duration: 260,
+                mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+            });
+        } else {
+            this._scroll.scale_x = target;
+        }
+        if (this._mirror)
+            this._mirrorBtn.add_style_class_name('tp-active');
+        else
+            this._mirrorBtn.remove_style_class_name('tp-active');
+    }
+
+    // ------------------------------------------------------------------
+    // Pintasan keyboard
+    // ------------------------------------------------------------------
+
+    _bindKeys() {
+        const handlers = {
+            'toggle-window': () => this._toggleWindow(),
+            'toggle-play': () => this._togglePlay(),
+            'speed-up': () => this._changeSpeed(+SPEED_STEP),
+            'speed-down': () => this._changeSpeed(-SPEED_STEP),
+            'next-line': () => this._jump(+1),
+            'prev-line': () => this._jump(-1),
+            'restart': () => this._restart(),
+            'reload': () => this._loadScript(false),
+            'panic-hide': () => this._togglePanic(),
+            'interrupt': () => this._toggleInterrupt(),
+        };
+
+        this._boundKeys = [];
+        for (const name of KEY_NAMES) {
+            Main.wm.addKeybinding(
+                name,
+                this._settings,
+                Meta.KeyBindingFlags.NONE,
+                Shell.ActionMode.ALL,
+                handlers[name]);
+            this._boundKeys.push(name);
+        }
+    }
+}
