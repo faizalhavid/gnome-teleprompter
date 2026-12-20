@@ -47,12 +47,30 @@ async def amain() -> None:
         import time as _time
 
         caption_id = 0
+        partial_state = {"active": False, "id": 0}
+
+        async def _on_partial(pcm: bytes) -> None:
+            if not cfg.stt_partial:
+                return
+            if not partial_state["active"]:
+                partial_state["id"] += 1
+                partial_state["active"] = True
+            text = await transcriber.transcribe(pcm, partial=True)  # type: ignore[union-attr]
+            if text:
+                await broadcast(app, {"type": "caption", "id": f"c{partial_state['id']}",
+                                      "src": kind, "lang": "en", "text": text,
+                                      "final": False, "t0": _time.time(), "t1": _time.time()})
+
         try:
-            async for pcm in stream_utterances(kind):
+            async for pcm in stream_utterances(kind, on_partial=_on_partial if cfg.stt_partial else None):
                 text = await transcriber.transcribe(pcm)  # type: ignore[union-attr]
+                if partial_state["active"]:
+                    caption_id = partial_state["id"]
+                    partial_state["active"] = False
+                else:
+                    caption_id += 1
                 if not text:
                     continue
-                caption_id += 1
                 cid = f"c{caption_id}"
                 await broadcast(app, {"type": "caption", "id": cid, "src": kind,
                                       "lang": "en", "text": text, "final": True,

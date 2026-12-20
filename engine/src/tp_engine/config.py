@@ -27,6 +27,7 @@ class Config:
     idle_stop_minutes: int = 0  # 0 = nonaktif
     audio_enabled: bool = False
     stt_model: str = "base.en"
+    stt_partial: bool = False
     translate_enabled: bool = False
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5-coder:3b"
@@ -44,6 +45,7 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
         cfg.idle_stop_minutes = int(section.get("idle_stop_minutes", 0))
         cfg.audio_enabled = bool(section.get("audio_enabled", False))
         cfg.stt_model = str(section.get("stt_model", cfg.stt_model))
+        cfg.stt_partial = bool(section.get("stt_partial", False))
         cfg.translate_enabled = bool(section.get("translate_enabled", False))
         cfg.ollama_url = str(section.get("ollama_url", cfg.ollama_url))
         cfg.ollama_model = str(section.get("ollama_model", cfg.ollama_model))

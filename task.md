@@ -96,7 +96,10 @@ membutuhkan satu login ulang atau shell `--devkit` (modul ESM ter-cache).
   nonaktif dengan anggun. Latensi belum terukur (lihat T-24).
 - [x] **T-28 UI caption** — strip dua baris (asli + terjemahan) dengan
   indikator sumber 🎙/🔊, memudar setelah 6 dtk hening; teks biasa aman.
-- [ ] **T-29 Hasil sementara** — belum (LocalAgreement menyusul).
+- [x] **T-29 Hasil sementara** — pipeline mengirim caption partial tiap
+  ~1,5 dtk selama ujaran (id sama, final:false; tanpa VAD), ekstensi
+  menampilkannya miring berawalan …. Kode selesai; latensi/stabilitas
+  belum terukur tanpa model STT terpasang (lihat T-24).
 - [x] **T-30 Pencocokan naskah** — rapidfuzz ±5 kalimat dari posisi terakhir,
   bonus kata terakhir; teruji unit. Akurasi ≥90% pada rekaman uji belum
   diukur (butuh pipeline audio nyata T-24).

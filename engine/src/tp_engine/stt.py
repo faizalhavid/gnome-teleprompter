@@ -31,15 +31,15 @@ class Transcriber:
             self._failed = True
         return self._model
 
-    def _transcribe_sync(self, pcm16: bytes) -> str:
+    def _transcribe_sync(self, pcm16: bytes, partial: bool = False) -> str:
         model = self._load()
         if model is None:
             return ""
         import numpy as np
 
         audio = np.frombuffer(pcm16, dtype=np.int16).astype(np.float32) / 32768.0
-        segments, _info = model.transcribe(audio, vad_filter=True, beam_size=1)
+        segments, _info = model.transcribe(audio, vad_filter=not partial, beam_size=1)
         return " ".join(seg.text.strip() for seg in segments).strip()
 
-    async def transcribe(self, pcm16: bytes) -> str:
-        return await asyncio.to_thread(self._transcribe_sync, pcm16)
+    async def transcribe(self, pcm16: bytes, partial: bool = False) -> str:
+        return await asyncio.to_thread(self._transcribe_sync, pcm16, partial)

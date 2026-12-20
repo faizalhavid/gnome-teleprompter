@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import shutil
 import struct
+import time
 from collections.abc import AsyncGenerator
 
 SAMPLE_RATE = 16000
@@ -63,7 +64,7 @@ def segment_utterances(frames: list[bytes]) -> list[bytes]:
     return out
 
 
-async def stream_utterances(kind: str) -> AsyncGenerator[bytes, None]:
+async def stream_utterances(kind: str, on_partial=None) -> AsyncGenerator[bytes, None]:
     cmd = _command(kind)
     if cmd is None:
         raise RuntimeError(f"tidak ada perekam audio (parec/pw-cat) untuk {kind}")
@@ -73,6 +74,7 @@ async def stream_utterances(kind: str) -> AsyncGenerator[bytes, None]:
     buffer = bytearray()
     silent = 0
     speech = bytearray()
+    last_partial = time.monotonic()
     try:
         while True:
             chunk = await proc.stdout.read(4096)
@@ -85,6 +87,11 @@ async def stream_utterances(kind: str) -> AsyncGenerator[bytes, None]:
                 if _frame_rms(frame) >= SILENCE_RMS:
                     speech += frame
                     silent = 0
+                    if on_partial is not None and len(speech) >= SAMPLE_RATE * 2:
+                        now = time.monotonic()
+                        if now - last_partial >= 1.5:
+                            last_partial = now
+                            await on_partial(bytes(speech))
                 elif speech:
                     speech += frame
                     silent += 1

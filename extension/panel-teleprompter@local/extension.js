@@ -1591,7 +1591,9 @@ export default class PanelTeleprompterExtension extends Extension {
 
     _showCaption(msg) {
         const who = msg.src === 'me' ? '🎙' : '🔊';
-        this._captionLabel.set_text(`${who} ${msg.text}`);
+        const prefix = msg.final === false ? '… ' : '';
+        this._captionLabel.set_text(`${who} ${prefix}${msg.text}`);
+        this._captionLabel.toggle_style_class_name('tp-caption-partial', msg.final === false);
         this._captionLabel.show();
         this._armCaptionHide();
     }
