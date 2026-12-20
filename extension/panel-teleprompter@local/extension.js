@@ -45,7 +45,7 @@ const KEY_NAMES = [
     'next-line', 'prev-line', 'restart', 'reload', 'panic-hide', 'interrupt',
     'click-through', 'opacity-up', 'opacity-down',
     'next-heading', 'prev-heading', 'center-window', 'quick-edit',
-    'cycle-theme', 'next-script', 'suggest', 'voice-follow',
+    'cycle-theme', 'next-script', 'suggest', 'voice-follow', 'simple-mode',
 ];
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -136,6 +136,7 @@ export default class PanelTeleprompterExtension extends Extension {
         }
         this._theme = this._settings.get_string('theme');
         this._voiceFollow = this._settings.get_boolean('voice-follow-enabled');
+        this._simpleMode = this._settings.get_boolean('simple-mode-enabled');
         this._targetMinutes = this._settings.get_int('target-minutes');
 
         this._items = [];
@@ -166,6 +167,10 @@ export default class PanelTeleprompterExtension extends Extension {
         });
 
         this._presetId = this._settings.connect('changed::height-preset', () => this._applyHeightPreset());
+        this._simpleId = this._settings.connect('changed::simple-mode-enabled', () => {
+            this._simpleMode = this._settings.get_boolean('simple-mode-enabled');
+            this._applySimpleMode();
+        });
         this._fontId = this._settings.connect('changed::font-size', () => {
             const v = clamp(this._settings.get_int('font-size'), FONT_MIN, FONT_MAX);
             if (v !== this._fontSize) {
@@ -243,7 +248,7 @@ export default class PanelTeleprompterExtension extends Extension {
         if (this._presetId)
             this._settings.disconnect(this._presetId);
         this._presetId = 0;
-        for (const k of ['_fontId', '_mirrorId', '_pauseId']) {
+        for (const k of ['_fontId', '_mirrorId', '_pauseId', '_simpleId']) {
             if (this[k])
                 this._settings.disconnect(this[k]);
             this[k] = 0;
@@ -704,6 +709,8 @@ export default class PanelTeleprompterExtension extends Extension {
             reactive: true,
         });
         this._view.connect('button-press-event', (_a, event) => {
+            if (this._simpleMode)
+                return Clutter.EVENT_STOP;
             if (event.get_button() === 3) {
                 this._ctxItem = this._itemAtEvent(event);
                 if (!this._sentenceMenu)
@@ -745,6 +752,8 @@ export default class PanelTeleprompterExtension extends Extension {
             return Clutter.EVENT_STOP;
         });
         this._view.connect('scroll-event', (_a, event) => {
+            if (this._simpleMode)
+                return Clutter.EVENT_STOP;
             const dir = event.get_scroll_direction();
             if (dir === Clutter.ScrollDirection.UP)
                 this._vadj.set_value(this._vadj.value - 60);
@@ -917,6 +926,7 @@ export default class PanelTeleprompterExtension extends Extension {
 
         this._applyMirror();
         this._applyTheme();
+        this._applySimpleMode();
         Main.layoutManager.addTopChrome(this._win);
     }
 
@@ -1171,6 +1181,41 @@ export default class PanelTeleprompterExtension extends Extension {
             return;
         const max = Math.max(this._vadj.upper - this._vadj.page_size, 0);
         this._animateTo(clamp(target - this._focusY + 2, 0, max));
+    }
+
+    // Mode simple: hanya kalimat aktif + progress bar. Tanpa tombol;
+    // semua kontrol lewat shortcut. Caption/saran/step disembunyikan.
+    _toggleSimpleMode() {
+        this._simpleMode = !this._simpleMode;
+        this._settings.set_boolean('simple-mode-enabled', this._simpleMode);
+        this._applySimpleMode();
+    }
+
+    _applySimpleMode() {
+        if (!this._bar)
+            return;
+        this._bar.visible = !this._simpleMode;
+        if (this._simpleMode) {
+            this._closeQuickEdit();
+            this._captionLabel?.hide();
+            this._suggestLabel?.hide();
+        }
+        if (!this._simpleMode) {
+            for (const it of this._items ?? [])
+                it.actor?.set_opacity(255);
+        }
+        this._applySimpleVisibility();
+    }
+
+    _applySimpleVisibility() {
+        if (!this._simpleMode)
+            return;
+        for (const it of this._items ?? []) {
+            if (it.actor && it.sel)
+                it.actor.opacity = it.state === 'current' ? 255 : 0;
+            else if (it.actor)
+                it.actor.opacity = 0;
+        }
     }
 
     // Panic hide: sembunyi seketika tanpa animasi (untuk share screen).
@@ -1466,6 +1511,7 @@ export default class PanelTeleprompterExtension extends Extension {
 
         this._pendingFrac = frac;
         this._rev++;
+        this._applySimpleVisibility();
         this._ipc?.sendScript(this._items.map((it, idx) => ({
             idx, kind: it.type, type: it.type, text: it.text ?? '',
             sec: it.sec, srcLine: it.srcLine, srcStart: it.srcStart, srcEnd: it.srcEnd,
@@ -1603,6 +1649,8 @@ export default class PanelTeleprompterExtension extends Extension {
     }
 
     _handleEngineMsg(msg) {
+        if (this._simpleMode)
+            return;
         if (msg.type === 'caption') {
             this._showCaption(msg);
         } else if (msg.type === 'translation') {
@@ -1703,12 +1751,15 @@ export default class PanelTeleprompterExtension extends Extension {
                 // yang lain kembali ke ukuran normal.
                 const s = st === 'current' ? 1.05 : 1;
                 it.actor.remove_all_transitions();
-                it.actor.ease({
+                const scaleEase = {
                     scale_x: s,
                     scale_y: s,
-                    duration: 220,
+                    duration: this._dur(220),
                     mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
-                });
+                };
+                if (this._simpleMode)
+                    scaleEase.opacity = st === 'current' ? 255 : 0;
+                it.actor.ease(scaleEase);
             }
         }
 
@@ -2006,6 +2057,7 @@ export default class PanelTeleprompterExtension extends Extension {
             'next-script': () => this._cycleScript(),
             'suggest': () => this._requestSuggestion(),
             'voice-follow': () => this._toggleVoiceFollow(),
+            'simple-mode': () => this._toggleSimpleMode(),
         };
 
         this._boundKeys = [];

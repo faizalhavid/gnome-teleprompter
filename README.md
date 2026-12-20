@@ -59,6 +59,7 @@ Pengembangan tanpa logout: `scripts/dev-nested.sh` (shell `--devkit`).
 | `n` | naskah berikutnya di `~/teleprompter/` |
 | `s` | minta saran jawaban Ollama (butuh engine + suggest_enabled) |
 | `f` | alih voice-follow (butuh caption `me` dari engine) |
+| `m` | mode simple: hanya kalimat aktif + progress bar |
 
 Target durasi presentasi: set `target-minutes` di GSettings
 (`gsettings set org.gnome.shell.extensions.panel-teleprompter target-minutes 10`);

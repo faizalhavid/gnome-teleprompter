@@ -77,6 +77,8 @@
     <key name="countdown-seconds" type="i"><default>3</default><range min="1" max="10"/><summary>Countdown seconds</summary></key>
     <key name="pause-default" type="i"><default>3</default><range min="1" max="10"/><summary>Default [pause] seconds</summary></key>
     <key name="editor" type="s"><default>''</default><summary>Script editor (empty = system default)</summary></key>
+    <key name="simple-mode-enabled" type="b"><default>false</default><summary>Simple mode: only the active sentence and progress bar</summary></key>
+    <key name="simple-mode" type="as"><default><![CDATA[['<Super><Alt>m']]]></default><summary>Toggle simple mode</summary></key>
     <key name="quick-edit" type="as"><default><![CDATA[['<Super><Alt>e']]]></default><summary>Quick-edit current sentence (Enter saves, Esc cancels)</summary></key>
     <key name="center-window" type="as"><default><![CDATA[['<Super><Alt>0']]]></default><summary>Recenter window</summary></key>
     <key name="click-through" type="as">

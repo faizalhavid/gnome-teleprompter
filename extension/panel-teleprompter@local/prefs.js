@@ -107,6 +107,7 @@ export default class PanelTeleprompterPreferences extends ExtensionPreferences {
         gPlay.add(spinRow(settings, 'pause-default', 'Default [pause] (seconds)', 'Used for [pause] without a number', 1, 10));
         gPlay.add(spinRow(settings, 'target-minutes', 'Target duration (minutes)', '0 = off; the 🎯 button matches the speed', 0, 120));
         gPlay.add(switchRow(settings, 'voice-follow-enabled', 'Voice-follow', 'Scroll follows speech (needs engine + audio)'));
+        gPlay.add(switchRow(settings, 'simple-mode-enabled', 'Simple mode', 'Only the active sentence + progress bar; control by shortcut only'));
         page.add(gPlay);
 
         // --- Naskah ---
