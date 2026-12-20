@@ -283,6 +283,9 @@ export default class PanelTeleprompterExtension extends Extension {
             y_align: Clutter.ActorAlign.CENTER,
         });
         this._button.add_child(this._panelLabel);
+        try {
+            this._button.tooltip_text = 'Klik kiri: tampil/sembunyi • Klik kanan: menu';
+        } catch (_e) { /* abaikan */ }
 
         this._button.connect('button-press-event', (_actor, event) => {
             const btn = event.get_button();
@@ -866,6 +869,7 @@ export default class PanelTeleprompterExtension extends Extension {
 
         this._bar.add_child(this._btn({text: '−'}, () => this._changeSpeed(-SPEED_STEP)));
         this._speedLabel = new St.Label({style_class: 'tp-value', text: String(this._speed)});
+        try { this._speedLabel.tooltip_text = 'Kecepatan gulir (px/detik) — klik kanan untuk preset'; } catch (_e) { /* abaikan */ }
         this._bar.add_child(this._speedLabel);
         this._bar.add_child(this._btn({text: '+'}, () => this._changeSpeed(+SPEED_STEP)));
 
@@ -881,6 +885,7 @@ export default class PanelTeleprompterExtension extends Extension {
 
         this._bar.add_child(this._btn({text: '🎯'}, () => this._applyPacing()));
         this._timeLabel = new St.Label({style_class: 'tp-time', text: '00:00'});
+        try { this._timeLabel.tooltip_text = 'Waktu berjalan · sisa — klik kanan: reset timer / target durasi'; } catch (_e) { /* abaikan */ }
         this._bar.add_child(this._timeLabel);
         this._bar.add_child(this._btn({text: '✎'}, () => this._toggleQuickEdit()));
         this._bar.add_child(this._btn({icon: 'window-close-symbolic'}, () => this._hideWindow()));
@@ -923,6 +928,31 @@ export default class PanelTeleprompterExtension extends Extension {
             b.set_child(new St.Icon({icon_name: content.icon, icon_size: 16}));
         else
             b.set_label(content.text);
+        // Teks bantuan saat hover (St mendukung properti tooltip_text).
+        const TOOLTIPS = {
+            'media-skip-backward-symbolic': 'Ulang dari awal (Super+Alt+R)',
+            'media-playback-start-symbolic': 'Mulai / Jeda (Super+Alt+Spasi)',
+            'window-close-symbolic': 'Tutup jendela (Super+Alt+T)',
+            '‹': 'Kalimat sebelumnya (Super+Alt+←)',
+            '›': 'Kalimat berikutnya (Super+Alt+→)',
+            '−': 'Kecepatan turun (Super+Alt+↓)',
+            '+': 'Kecepatan naik (Super+Alt+↑)',
+            'A−': 'Perkecil font',
+            'A+': 'Perbesar font',
+            '⇋': 'Cermin (mirror)',
+            '⌂': 'Kembalikan jendela ke tengah (Super+Alt+0)',
+            '✎': 'Quick edit kalimat aktif (Super+Alt+E)',
+            '🎯': 'Sesuaikan kecepatan dengan target durasi (atur di Pengaturan)',
+            '✓': 'Simpan (Enter)',
+            '✗': 'Batal (Esc)',
+        };
+        const tip = content.tooltip ??
+            TOOLTIPS[content.icon ?? content.text] ?? content.text;
+        if (tip) {
+            try {
+                b.tooltip_text = tip;
+            } catch (_e) { /* tooltip tidak didukung tema ini */ }
+        }
         b.connect('clicked', onClick);
         return b;
     }
