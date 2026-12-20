@@ -115,8 +115,10 @@ export default class PanelTeleprompterExtension extends Extension {
         this._mirror = this._settings.get_boolean('mirror');
         this._opacityPct = clamp(this._settings.get_int('opacity'), 65, 100);
         this._heightPreset = this._settings.get_string('height-preset');
-        this._viewH = VIEW_HEIGHTS[this._heightPreset] ?? VIEW_HEIGHTS.m;
-        this._focusY = Math.round(this._viewH * 0.4);
+        this._presetH = VIEW_HEIGHTS[this._heightPreset] ?? VIEW_HEIGHTS.m;
+        this._presetFocusY = Math.round(this._presetH * 0.4);
+        this._viewH = this._presetH;
+        this._focusY = this._presetFocusY;
         this._countdownFrom = this._settings.get_int('countdown-seconds');
         this._pauseDefault = this._settings.get_int('pause-default');
         this._ifaceSettings = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
@@ -429,6 +431,11 @@ export default class PanelTeleprompterExtension extends Extension {
                 this._toggleMirror();
         });
         viewSub.menu.addMenuItem(mirrorItem);
+        const simpleItem = new PopupMenu.PopupSwitchMenuItem('Simple mode', this._simpleMode);
+        simpleItem.connect('toggled', (_i, state) => {
+            this._settings.set_boolean('simple-mode-enabled', state);
+        });
+        viewSub.menu.addMenuItem(simpleItem);
         const ctItem = new PopupMenu.PopupSwitchMenuItem('Click-through', this._clickThrough);
         ctItem.connect('toggled', () => this._toggleClickThrough());
         viewSub.menu.addMenuItem(ctItem);
@@ -776,7 +783,8 @@ export default class PanelTeleprompterExtension extends Extension {
 
         this._vadj = new Adjustment(
             v => {
-                this._content.translation_y = -v;
+                const extra = this._simpleMode ? (this._viewH / 2 - this._focusY) : 0;
+                this._content.translation_y = -v + extra;
             },
             (v, opts, done) => {
                 this._content.remove_all_transitions();
@@ -1114,11 +1122,17 @@ export default class PanelTeleprompterExtension extends Extension {
         const max = this._vadj?.page_size > 0 ? this._vadj.upper - this._vadj.page_size : 0;
         const frac = max > 0 ? this._vadj.value / max : 0;
         this._heightPreset = this._settings.get_string('height-preset');
-        this._viewH = VIEW_HEIGHTS[this._heightPreset] ?? VIEW_HEIGHTS.m;
-        this._focusY = Math.round(this._viewH * 0.4);
+        this._presetH = VIEW_HEIGHTS[this._heightPreset] ?? VIEW_HEIGHTS.m;
+        this._presetFocusY = Math.round(this._presetH * 0.4);
+        this._focusY = this._presetFocusY;
+        if (this._simpleMode) {
+            this._fitSimpleHeight(true);
+            return;
+        }
+        this._viewH = this._presetH;
         this._view.set_height(this._viewH);
         this._topSpacer?.set_height(this._focusY);
-        this._bottomSpacer?.set_height(this._viewH - this._focusY);
+        this._bottomSpacer?.set_height(this._presetH - this._presetFocusY);
         this._pendingFrac = frac;
         this._updateRange();
     }
@@ -1191,6 +1205,23 @@ export default class PanelTeleprompterExtension extends Extension {
         this._applySimpleMode();
     }
 
+    _fitSimpleHeight(force = false) {
+        if (!this._simpleMode || !this._view)
+            return;
+        const cur = this._items?.[this._cur];
+        let h = 64;
+        if (cur?.actor) {
+            const b = cur.actor.get_allocation_box();
+            const actorH = Math.max(b.y2 - b.y1, 20);
+            h = clamp(Math.round(actorH + 18), 52, 180);
+        }
+        if (force || h !== this._viewH) {
+            this._viewH = h;
+            this._view.set_height(h);
+            this._updateRange();
+        }
+    }
+
     _applySimpleMode() {
         if (!this._bar)
             return;
@@ -1199,10 +1230,13 @@ export default class PanelTeleprompterExtension extends Extension {
             this._closeQuickEdit();
             this._captionLabel?.hide();
             this._suggestLabel?.hide();
-        }
-        if (!this._simpleMode) {
+            this._fitSimpleHeight(true);
+        } else {
             for (const it of this._items ?? [])
                 it.actor?.set_opacity(255);
+            this._viewH = this._presetH;
+            this._view.set_height(this._viewH);
+            this._updateRange();
         }
         this._applySimpleVisibility();
     }
@@ -1506,7 +1540,7 @@ export default class PanelTeleprompterExtension extends Extension {
             it.actor = this._makeActor(it);
             this._content.add_child(it.actor);
         }
-        this._bottomSpacer = new Clutter.Actor({height: this._viewH - this._focusY});
+        this._bottomSpacer = new Clutter.Actor({height: this._presetH - this._presetFocusY});
         this._content.add_child(this._bottomSpacer);
 
         this._pendingFrac = frac;
@@ -1762,6 +1796,9 @@ export default class PanelTeleprompterExtension extends Extension {
                 it.actor.ease(scaleEase);
             }
         }
+
+        if (this._simpleMode)
+            this._fitSimpleHeight();
 
         // Penanda jeda: berhenti sejenak saat baris [pause] mencapai garis baca
         const cur = this._items[idx];
