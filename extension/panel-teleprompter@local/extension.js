@@ -271,6 +271,11 @@ export default class PanelTeleprompterExtension extends Extension {
         }
         this._menus = [];
         this._panelMenu = this._sentenceMenu = this._speedMenu = this._timerMenu = null;
+        for (const id of this._buttonAllocIds ?? []) {
+            try { this._button.disconnect(id); } catch (_e) { /* abaikan */ }
+        }
+        this._buttonAllocIds = [];
+        try { this._button?.remove_style_pseudo_class('active'); } catch (_e) { /* abaikan */ }
         this._ipc?.stop();
         this._ipc = null;
         this._items = [];
@@ -308,6 +313,23 @@ export default class PanelTeleprompterExtension extends Extension {
         });
 
         Main.panel.addToStatusArea(this.uuid, this._button, 0, 'center');
+
+        // Popup mengikuti tombol bila tombol berpindah di panel.
+        this._buttonAllocIds = [];
+        const onAlloc = () => {
+            if (this._win?.visible)
+                this._reposition();
+        };
+        try {
+            this._buttonAllocIds.push(
+                this._button.connect('notify::allocation', onAlloc));
+        } catch (_e) {
+            for (const sig of ['notify::x', 'notify::width']) {
+                try {
+                    this._buttonAllocIds.push(this._button.connect(sig, onAlloc));
+                } catch (_e2) { /* abaikan */ }
+            }
+        }
         this._panelMenu = this._makeMenu(this._button);
         this._panelMenuTitle = null;
     }
@@ -992,14 +1014,15 @@ export default class PanelTeleprompterExtension extends Extension {
         const mon = Main.layoutManager.primaryMonitor;
         if (!mon)
             return;
-        const cx = Math.round(mon.x + (mon.width - WIN_W) / 2);
+        const cx = this._centeredPos().x;
         const cy = mon.y + Main.panel.height;
-        const x = clamp(cx + (this._posDx || 0), mon.x, mon.x + mon.width - 80);
+        const x = clamp(cx + (this._posDx || 0), mon.x + 8, mon.x + mon.width - WIN_W - 8);
         const y = clamp(cy + (this._posDy || 0), cy, mon.y + mon.height - 60);
         this._win.set_position(x, y);
     }
 
     _showWindow() {
+        try { this._button?.add_style_pseudo_class('active'); } catch (_e) { /* abaikan */ }
         this._reposition();
         this._win.remove_all_transitions();
         this._win.show();
@@ -1014,6 +1037,7 @@ export default class PanelTeleprompterExtension extends Extension {
     }
 
     _hideWindow() {
+        try { this._button?.remove_style_pseudo_class('active'); } catch (_e) { /* abaikan */ }
         if (!this._win?.visible)
             return;
         this._pause();
@@ -1143,10 +1167,14 @@ export default class PanelTeleprompterExtension extends Extension {
 
     _centeredPos() {
         const mon = Main.layoutManager.primaryMonitor;
-        return {
-            x: Math.round(mon.x + (mon.width - WIN_W) / 2),
-            y: mon.y + Main.panel.height,
-        };
+        const bw = this._button?.get_width() ?? 0;
+        let x = Math.round(mon.x + (mon.width - WIN_W) / 2);
+        if (bw > 0 && this._button) {
+            const [bx] = this._button.get_transformed_position();
+            x = Math.round(bx + bw / 2 - WIN_W / 2);
+        }
+        x = clamp(x, mon.x + 8, mon.x + mon.width - WIN_W - 8);
+        return {x, y: mon.y + Main.panel.height};
     }
 
     _savePosition() {
@@ -1265,6 +1293,7 @@ export default class PanelTeleprompterExtension extends Extension {
             this._cancelCountdown();
             this._win.remove_all_transitions();
             this._win.hide();
+            try { this._button?.remove_style_pseudo_class('active'); } catch (_e) { /* abaikan */ }
             this._panelLabel.remove_style_class_name('tp-live');
             this._panelLabel.set_text('Teleprompter');
         }
