@@ -59,6 +59,7 @@ class Adjustment {
         this._apply = apply;
         this._animate = animate;
         this._cbs = {};
+        this.easing = false;
     }
 
     connect(sig, cb) {
@@ -75,6 +76,7 @@ class Adjustment {
     }
 
     set_value(v) {
+        this.easing = false;
         v = clamp(v, 0, this._max);
         if (v === this.value)
             return;
@@ -85,7 +87,9 @@ class Adjustment {
 
     ease(value, opts) {
         value = clamp(value, 0, this._max);
+        this.easing = true;
         this._animate(value, opts, () => {
+            this.easing = false;
             this.value = value;
             this._apply(value);
             this._emit('notify::value');
@@ -1912,7 +1916,7 @@ export default class PanelTeleprompterExtension extends Extension {
         this._lastTick = now;
         this._elapsed += dt;
 
-        if (now >= this._pauseUntil) {
+        if (now >= this._pauseUntil && !this._vadj.easing) {
             const max = this._vadj.upper - this._vadj.page_size;
             const rampT = clamp((now - (this._rampStart || now)) / 0.6e6, 0, 1);
             const rampFactor = rampT >= 1 ? 1 : 0.25 + 0.75 * rampT;
