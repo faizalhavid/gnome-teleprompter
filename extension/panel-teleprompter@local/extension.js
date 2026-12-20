@@ -43,7 +43,7 @@ const KEY_NAMES = [
     'toggle-window', 'toggle-play', 'speed-up', 'speed-down',
     'next-line', 'prev-line', 'restart', 'reload', 'panic-hide', 'interrupt',
     'click-through', 'opacity-up', 'opacity-down',
-    'next-heading', 'prev-heading', 'center-window',
+    'next-heading', 'prev-heading', 'center-window', 'quick-edit',
 ];
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -402,9 +402,26 @@ export default class PanelTeleprompterExtension extends Extension {
 
         this._timeLabel = new St.Label({style_class: 'tp-time', text: '00:00'});
         this._bar.add_child(this._timeLabel);
+        this._bar.add_child(this._btn({text: '✎'}, () => this._toggleQuickEdit()));
         this._bar.add_child(this._btn({icon: 'window-close-symbolic'}, () => this._hideWindow()));
 
         this._win.add_child(this._bar);
+
+        // Baris quick-edit (T-10): St.Entry berisi kalimat aktif.
+        this._editRow = new St.BoxLayout({style_class: 'tp-edit-row', x_expand: true, visible: false});
+        this._editEntry = new St.Entry({x_expand: true, can_focus: true});
+        this._editEntry.get_clutter_text().connect('activate', () => this._quickEditSave());
+        this._editEntry.connect('key-press-event', (_a, event) => {
+            if (event.get_key_symbol() === Clutter.Escape) {
+                this._closeQuickEdit();
+                return Clutter.EVENT_STOP;
+            }
+            return Clutter.EVENT_PROPAGATE;
+        });
+        this._editRow.add_child(this._editEntry);
+        this._editRow.add_child(this._btn({text: '✓'}, () => this._quickEditSave()));
+        this._editRow.add_child(this._btn({text: '✗'}, () => this._closeQuickEdit()));
+        this._win.add_child(this._editRow);
 
         this._applyMirror();
         Main.layoutManager.addTopChrome(this._win);
@@ -598,6 +615,89 @@ export default class PanelTeleprompterExtension extends Extension {
             this._mirrorBtn?.add_style_class_name('tp-active');
         else
             this._mirrorBtn?.remove_style_class_name('tp-active');
+    }
+
+    _editableItem() {
+        const isEditable = it => it && (it.type === 'text' || it.type === 'heading');
+        if (isEditable(this._items[this._cur]))
+            return this._items[this._cur];
+        for (let i = (this._cur ?? -1) - 1; i >= 0; i--) {
+            if (isEditable(this._items[i]))
+                return this._items[i];
+        }
+        return this._items.find(isEditable) ?? null;
+    }
+
+    _toggleQuickEdit() {
+        if (!this._win.visible)
+            this._showWindow();
+        if (this._editRow.visible) {
+            this._closeQuickEdit();
+            return;
+        }
+        const item = this._editableItem();
+        if (!item || item.srcStart === undefined)
+            return;
+        this._editItem = item;
+        this._pause();
+        this._editEntry.set_text(item.text);
+        this._editRow.show();
+        this._editEntry.grab_key_focus();
+        this._editEntry.get_clutter_text().set_cursor_position(-1);
+    }
+
+    _closeQuickEdit() {
+        this._editRow?.hide();
+        this._editItem = null;
+    }
+
+    _readNormalized() {
+        const file = Gio.File.new_for_path(this._scriptPath);
+        const [ok, bytes] = file.load_contents(null);
+        if (!ok)
+            return null;
+        return this._decodeScript(bytes)
+            .replace(/\u0000/g, '')
+            .replace(/^\uFEFF/, '')
+            .replace(/\r/g, '');
+    }
+
+    _quickEditSave() {
+        // Sembunyikan dulu: mencegah penyimpanan ganda bila Enter ditekan cepat.
+        this._editRow.hide();
+        const item = this._editItem;
+        this._editItem = null;
+        if (!item)
+            return;
+        const newText = this._editEntry.get_text().trim();
+        if (!newText)
+            return;
+        let norm;
+        try {
+            norm = this._readNormalized();
+        } catch (e) {
+            console.error(`panel-teleprompter: quick-edit gagal baca file: ${e}`);
+            return;
+        }
+        if (norm === null || norm.slice(item.srcStart, item.srcEnd) !== item.text) {
+            // File berubah sejak dimuat: jangan timpa membabi buta.
+            console.log('panel-teleprompter: quick-edit dibatalkan, naskah berubah di disk');
+            this._loadScript(false);
+            return;
+        }
+        const updated = norm.slice(0, item.srcStart) + newText + norm.slice(item.srcEnd);
+        const tmpPath = `${this._scriptPath}.tmp`;
+        try {
+            if (!GLib.file_set_contents(tmpPath, updated))
+                throw new Error('file_set_contents gagal');
+            if (!GLib.rename(tmpPath, this._scriptPath))
+                throw new Error('rename gagal');
+        } catch (e) {
+            console.error(`panel-teleprompter: quick-edit gagal simpan: ${e}`);
+            try { GLib.unlink(tmpPath); } catch (_e) { /* abaikan */ }
+            return;
+        }
+        this._loadScript(false);
     }
 
     _dimBar(dim) {
@@ -1168,6 +1268,7 @@ export default class PanelTeleprompterExtension extends Extension {
             'next-heading': () => this._jumpHeading(1),
             'prev-heading': () => this._jumpHeading(-1),
             'center-window': () => this._centerWindow(),
+            'quick-edit': () => this._toggleQuickEdit(),
         };
 
         this._boundKeys = [];

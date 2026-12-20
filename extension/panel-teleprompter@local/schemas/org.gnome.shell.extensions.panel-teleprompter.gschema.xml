@@ -65,6 +65,7 @@
     <key name="opacity-down" type="as"><default><![CDATA[['<Super><Alt><Shift>o']]]></default><summary>Opasitas turun</summary></key>
     <key name="next-heading" type="as"><default><![CDATA[['<Super><Alt>Page_Down']]]></default><summary>Loncat ke heading berikutnya</summary></key>
     <key name="prev-heading" type="as"><default><![CDATA[['<Super><Alt>Page_Up']]]></default><summary>Loncat ke heading sebelumnya</summary></key>
+    <key name="quick-edit" type="as"><default><![CDATA[['<Super><Alt>e']]]></default><summary>Quick edit kalimat aktif (Enter simpan, Esc batal)</summary></key>
     <key name="center-window" type="as"><default><![CDATA[['<Super><Alt>0']]]></default><summary>Kembalikan jendela ke tengah</summary></key>
     <key name="click-through" type="as">
       <default><![CDATA[['<Super><Alt>c']]]></default>

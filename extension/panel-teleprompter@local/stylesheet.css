@@ -88,5 +88,17 @@
 .tp-value { color: rgba(255, 255, 255, 0.7); min-width: 2.2em; text-align: center; padding-top: 6px; }
 .tp-time { color: rgba(255, 255, 255, 0.72); font-size: 11pt; padding-top: 5px; padding-right: 6px; }
 
+.tp-edit-row {
+    padding: 4px 14px 10px 14px;
+    spacing: 6px;
+}
+.tp-edit-row StEntry {
+    background-color: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 8px;
+    padding: 6px 10px;
+    color: #ffffff;
+    selection-background-color: rgba(255, 216, 102, 0.35);
+}
 .tp-track { height: 3px; margin: 0 18px; background-color: rgba(255, 255, 255, 0.10); border-radius: 2px; }
 .tp-fill  { height: 3px; background-color: #ffd866; border-radius: 2px; }

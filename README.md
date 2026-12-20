@@ -30,6 +30,7 @@ Pengembangan tanpa logout: `scripts/dev-nested.sh` (shell `--devkit`).
 | `o` / `Shift+o` | opasitas naik/turun (70–100%) |
 | `Page_Up` / `Page_Down` | loncat antar heading |
 | `0` | kembalikan jendela ke tengah (posisi juga bisa di-drag) |
+| `e` | quick edit kalimat aktif (Enter simpan, Esc batal) |
 
 ## Sintaks naskah
 

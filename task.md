@@ -66,4 +66,12 @@ membutuhkan satu login ulang atau shell `--devkit` (modul ESM ter-cache).
 - [x] **T-20 Ramp mulai** — faktor kecepatan 0,25→1,0 selama 0,6 dtk pertama.
 - [x] **T-22 Daftar bagian** — heading berikutnya/sebelumnya via
   Super+Alt+Page_Down/Page_Up, loncat ke titik tengah heading.
-- [ ] T-10, T-11 (parsial), T-18..T-37 — belum.
+- [x] **T-10 Quick edit** — tombol ✎ / Super+Alt+e membuka St.Entry berisi
+  kalimat aktif (playback dijeda); Enter (sinyal activate Clutter.Text)
+  menyimpan memakai srcStart/srcEnd, atomik via file tmp + rename, dengan
+  guard bila file berubah di disk; Esc membatalkan; double-save dicegah
+  dengan menyembunyikan baris saat simpan dimulai; muat ulang
+  mempertahankan posisi. Bukti: smoke devkit bersih; logika penggantian
+  satu kalimat dalam satu baris divalidasi terhadap output parser.
+  Interaksi ketik langsung pending uji manual.
+- [ ] T-11 (parsial), T-16 (HP), T-18..T-37 — belum.
