@@ -26,6 +26,7 @@ Pengembangan tanpa logout: `scripts/dev-nested.sh` (shell `--devkit`).
 | `l` | muat ulang naskah |
 | `h` | **panic hide**: sembunyi seketika, tekan lagi untuk tampil |
 | `i` | interupsi: jeda + redup, tekan lagi lanjut |
+| `c` | mode tembus klik (klik menembus jendela), tekan lagi keluar |
 
 ## Sintaks naskah
 

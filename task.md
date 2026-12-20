@@ -26,4 +26,12 @@ membutuhkan satu login ulang atau shell `--devkit` (modul ESM ter-cache).
 - [x] **T-07 Interupsi** — hotkey `Super+Alt+i`: jeda + redup ke opasitas
   110, tekan lagi lanjut dari kalimat sama tanpa reset elapsed.
   Verifikasi runtime pending.
-- [ ] T-08..T-37 — belum dikerjakan, sesuai urutan plan.
+- [x] **T-08 Click-through** — toggle `Super+Alt+c`: chrome di-remove lalu
+  `addChrome(this._win, {affectsInputRegion:false})`, area teks
+  non-reaktif; hotkey yang sama keluar dari mode. Verifikasi runtime pending.
+- [x] **T-12 Spike S2 (parsial)** — `Soup-3.0.typelib` + simbol
+  `soup_session_websocket_connect_async` terkonfirmasi ada di Shell 50.
+  Uji runtime dua arah di dalam ekstensi masih pending.
+- [x] **T-13 Dokumen protokol** — `docs/protocol.md` dengan contoh tiap
+  pesan, aturan backoff, dan hasil spike.
+- [ ] T-09..T-11 (T-11 parsial: hotkey schema+README), T-14..T-37 — belum.

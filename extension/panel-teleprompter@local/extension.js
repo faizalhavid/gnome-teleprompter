@@ -41,6 +41,7 @@ Super+Alt+Spasi mulai/jeda, Super+Alt+Atas/Bawah ubah kecepatan.
 const KEY_NAMES = [
     'toggle-window', 'toggle-play', 'speed-up', 'speed-down',
     'next-line', 'prev-line', 'restart', 'reload', 'panic-hide', 'interrupt',
+    'click-through',
 ];
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -116,6 +117,7 @@ export default class PanelTeleprompterExtension extends Extension {
         this._running = false;
         this._panicked = false;
         this._interrupted = false;
+        this._clickThrough = false;
         this._counting = false;
         this._elapsed = 0;
         this._lastTick = 0;
@@ -472,6 +474,24 @@ export default class PanelTeleprompterExtension extends Extension {
                 mode: Clutter.AnimationMode.EASE_OUT_QUAD,
             });
         }
+    }
+
+    // Click-through: input region jendela dikosongkan; klik menembus ke
+    // jendela di bawahnya. Keluar dari mode ini lewat hotkey yang sama
+    // (bar kontrol ikut tidak bisa diklik selama mode aktif).
+    _toggleClickThrough() {
+        this._clickThrough = !this._clickThrough;
+        Main.layoutManager.removeChrome(this._win);
+        if (this._clickThrough) {
+            Main.layoutManager.addChrome(this._win, {affectsInputRegion: false});
+        } else {
+            Main.layoutManager.addTopChrome(this._win);
+        }
+        this._view.set_reactive(!this._clickThrough);
+        if (this._clickThrough)
+            this._mirrorBtn?.add_style_class_name('tp-active');
+        else
+            this._mirrorBtn?.remove_style_class_name('tp-active');
     }
 
     _dimBar(dim) {
@@ -977,6 +997,7 @@ export default class PanelTeleprompterExtension extends Extension {
             'reload': () => this._loadScript(false),
             'panic-hide': () => this._togglePanic(),
             'interrupt': () => this._toggleInterrupt(),
+            'click-through': () => this._toggleClickThrough(),
         };
 
         this._boundKeys = [];

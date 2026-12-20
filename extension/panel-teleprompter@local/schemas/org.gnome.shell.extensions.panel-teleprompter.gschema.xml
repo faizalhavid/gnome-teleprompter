@@ -58,5 +58,9 @@
       <default><![CDATA[['<Super><Alt>i']]]></default>
       <summary>Interupsi: jeda dan redupkan, tekan lagi untuk lanjut</summary>
     </key>
+    <key name="click-through" type="as">
+      <default><![CDATA[['<Super><Alt>c']]]></default>
+      <summary>Mode tembus klik: klik menembus jendela, tekan lagi untuk keluar</summary>
+    </key>
   </schema>
 </schemalist>
