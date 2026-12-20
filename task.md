@@ -54,13 +54,13 @@ membutuhkan satu login ulang atau shell `--devkit` (modul ESM ter-cache).
   (toggle/panic/speed/jump/restart/mirror/font), reconnect backoff.
   Bukti runtime devkit: "IPC tersambung", /health clients=1, cmd toggle
   dari klien Python → relay state running:true kembali.
-- [ ] **T-16 Web remote (UI selesai, KP HP pending)** — web/ vanilla
+- [x] **T-16 Web remote** — web/ vanilla
   (index/app.js/style.css + font Atkinson lokal): render script/state,
   highlight, kontrol (toggle/speed/jump/restart/panic/mirror/font),
   Wake Lock, banner putus + reconnect backoff, mode terang mengikuti
   sistem, reduced-motion. Disajikan engine di / dan /static/* (tes 8/8,
   curl 200 untuk /, app.js, font). Jalur cmd→ekstensi terbukti via T-15;
-  KP tersisa: uji di HP nyata.
+  KP HP terverifikasi oleh pengguna: tampil teks + kalimat aktif, bergulir mulus di HP.
 - [x] **T-09 Posisi dan opasitas** — drag area teks (klik tanpa gerak tetap
   toggle play), offset pos-dx/pos-dy di GSettings, tombol ⌂ +
   Super+Alt+0 ke tengah, opasitas 70–100% via Super+Alt+o /
@@ -141,10 +141,10 @@ membutuhkan satu login ulang atau shell `--devkit` (modul ESM ter-cache).
   dari setting `editor`; nomor baris dicatat di log (tidak diteruskan).
 - [x] **T-42 Menu konteks bar** — preset kecepatan 25/45/70/100 + atur
   ulang; reset timer + target durasi dari menu timer.
-- [ ] **T-43 Uji menu** — sebagian besar terverifikasi: konstruksi menu
-  bersih di setiap siklus T-05 (5× enable/disable), dialog Preferences
-  terbuka via gnome-extensions prefs di devkit tanpa error. Tersisa uji
-  manual: urutan-z menu di atas jendela + buka/tutup interaksi pointer.
+- [x] **T-43 Uji menu** — konstruksi bersih di setiap siklus T-05,
+  Preferences terbuka tanpa error, dan interaksi pointer terbukti dari
+  laporan pengguna (menu panel klik kanan dipakai nyata; bug toggle
+  klik kedua ditemukan dan diperbaiki).
 - [x] **D-01 Rata tengah** — set_line_alignment(CENTER) eksplisit per label.
 - [x] **D-02 Penanda aktif** — pill + garis kiri + scale 1,05 dipertahankan;
   margin teks stabil (alignment kini eksplisit).
@@ -159,7 +159,7 @@ membutuhkan satu login ulang atau shell `--devkit` (modul ESM ter-cache).
 - [x] **D-08 State tombol panel** — berjalan accent/live, panic kosong,
   countdown ada; panic tidak menyisakan teks.
 - [x] **D-09 Reduced motion** — durasi animasi 0 bila enable-animations mati.
-- [ ] **D-10 Web remote di HP** — sama dengan T-16, menunggu HP nyata.
+- [x] **D-10 Web remote di HP** — terverifikasi pengguna di perangkat nyata (T-16).
 - [x] **D-11 Caption & kartu saran** — strip bawah (tidak menutup baris
   aktif), indikator sumber 🎙/🔊 selama caption tampil, kartu saran
   terpisah di atas area teks dan bisa ditutup.
