@@ -494,8 +494,18 @@ export default class PanelTeleprompterExtension extends Extension {
 
     _listScripts() {
         try {
-            return (GLib.dir_read_names(this._scriptDir) ?? [])
-                .filter(n => n.endsWith('.txt')).sort();
+            const dir = Gio.File.new_for_path(this._scriptDir);
+            const names = [];
+            const enumerator = dir.enumerate_children(
+                'standard::name', Gio.FileQueryInfoFlags.NONE, null);
+            let info;
+            while ((info = enumerator.next_file(null)) !== null) {
+                const name = info.get_name();
+                if (name.endsWith('.txt'))
+                    names.push(name);
+            }
+            enumerator.close(null);
+            return names.sort();
         } catch (_e) {
             return [];
         }
@@ -1115,55 +1125,14 @@ export default class PanelTeleprompterExtension extends Extension {
     }
 
     _cycleScript() {
-        let names = [];
-        try {
-            const dir = Gio.File.new_for_path(this._scriptDir);
-            const info = dir.query_info('standard::name', Gio.FileQueryInfoFlags.NONE, null);
-            // enumerate manual via GLib dir listing (folder mungkin belum ada)
-            const entries = GLib.dir_read_names(dir.get_path()) ?? [];
-            names = entries.filter(n => n.endsWith('.txt')).sort();
-            void info;
-        } catch (_e) {
-            names = [];
-        }
+        const names = this._listScripts();
         if (names.length === 0)
             return;
         const currentName = this._scriptPath.startsWith(this._scriptDir)
             ? GLib.path_get_basename(this._scriptPath) : null;
         const idx = names.indexOf(currentName);
         const next = names[(idx + 1) % names.length];
-        this._pause();
-        this._cancelCountdown();
-        this._elapsed = 0;
-        this._scriptPath = GLib.build_filenamev([this._scriptDir, next]);
-        this._settings.set_string('script-name', next);
-        this._watchScript();
-        this._loadScript(false);
-        this._timeCache = '';
-        this._updateTime();
-    }
-
-    _dur(ms) {
-        return this._animationsOn === false ? 0 : ms;
-    }
-
-    _applyHeightPreset() {
-        const max = this._vadj?.page_size > 0 ? this._vadj.upper - this._vadj.page_size : 0;
-        const frac = max > 0 ? this._vadj.value / max : 0;
-        this._heightPreset = this._settings.get_string('height-preset');
-        this._presetH = VIEW_HEIGHTS[this._heightPreset] ?? VIEW_HEIGHTS.m;
-        this._presetFocusY = Math.round(this._presetH * 0.4);
-        this._focusY = this._presetFocusY;
-        if (this._simpleMode) {
-            this._fitSimpleHeight(true);
-            return;
-        }
-        this._viewH = this._presetH;
-        this._view.set_height(this._viewH);
-        this._topSpacer?.set_height(this._focusY);
-        this._bottomSpacer?.set_height(this._presetH - this._presetFocusY);
-        this._pendingFrac = frac;
-        this._updateRange();
+        this._switchScript(next);
     }
 
     _baseOpacity() {
