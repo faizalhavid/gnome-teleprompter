@@ -35,9 +35,10 @@ function readEngineConfig() {
 }
 
 export class TeleprompterIpc {
-    constructor({onCmd, onStatus} = {}) {
+    constructor({onCmd, onStatus, onMessage} = {}) {
         this._onCmd = onCmd ?? (() => {});
         this._onStatus = onStatus ?? (() => {});
+        this._onMessage = onMessage ?? (() => {});
         this._session = new Soup.Session();
         this._conn = null;
         this._cancellable = null;
@@ -120,6 +121,8 @@ export class TeleprompterIpc {
                         this._onCmd(msg);
                     else if (msg.type === 'ping')
                         this._send({type: 'pong'});
+                    else
+                        this._onMessage(msg);
                 } catch (e) {
                     console.log(`panel-teleprompter: pesan IPC tidak valid: ${e}`);
                 }
@@ -152,6 +155,10 @@ export class TeleprompterIpc {
         try {
             this._conn.send_text(JSON.stringify({v: 1, ...obj}));
         } catch (_e) { /* soket sedang menutup; state terakhir terkirim ulang saat reconnect */ }
+    }
+
+    sendCommand(action, extra = {}) {
+        this._send({type: 'cmd', action, ...extra});
     }
 
     sendScript(items, rev) {

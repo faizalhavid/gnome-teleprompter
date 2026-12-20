@@ -74,11 +74,35 @@ def create_app(
     on_idle: Callable[[], Awaitable[None]] | None = None,
     public_host: str = "",
     web_dir: Path | None = None,
+    matcher=None,
+    suggester=None,
 ) -> web.Application:
     app = web.Application()
     clients: set[web.WebSocketResponse] = set()
     app["clients"] = clients
     app["token"] = token
+    app["matcher"] = matcher
+    app["suggester"] = suggester
+    app["last_them"] = ""
+    app["suggest_task"] = None
+
+    async def _run_suggest(question: str) -> None:
+        from .suggest import load_context
+
+        sid = "suggest-1"
+        acc = ""
+        try:
+            async for piece in suggester.stream(question, load_context()):
+                acc += piece
+                await broadcast(app, {"type": "suggestion", "id": sid,
+                                      "text": acc, "done": False})
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # Ollama mati dsb: degradasi anggun
+            log.debug("suggest gagal: %s", e)
+        finally:
+            await broadcast(app, {"type": "suggestion", "id": sid,
+                                  "text": acc, "done": True})
 
     async def health(request: web.Request) -> web.Response:
         return web.json_response({"ok": True, "clients": len(clients)})
@@ -100,6 +124,33 @@ def create_app(
                     if parsed["type"] == "ping":
                         await ws.send_json({"type": "pong", "v": 1})
                         continue
+                    # --- kait relay khusus (T-30/T-34) ---
+                    if parsed["type"] == "script" and matcher is not None:
+                        matcher.set_script(parsed.get("items", []))
+                    elif parsed["type"] == "caption" and parsed.get("final"):
+                        if parsed.get("src") == "them":
+                            app["last_them"] = str(parsed.get("text", ""))
+                        elif parsed.get("src") == "me" and matcher is not None:
+                            hit = matcher.match(str(parsed.get("text", "")))
+                            if hit:
+                                idx, conf = hit
+                                await broadcast(app, {"type": "follow", "idx": idx,
+                                                      "confidence": conf})
+                    elif parsed["type"] == "cmd":
+                        action = parsed.get("action")
+                        if action == "suggest" and suggester is not None:
+                            question = str(parsed.get("text") or app["last_them"])
+                            if question:
+                                suggester.cancel()
+                                if app["suggest_task"]:
+                                    app["suggest_task"].cancel()
+                                app["suggest_task"] = asyncio.create_task(
+                                    _run_suggest(question))
+                        elif action == "suggest_cancel":
+                            if suggester is not None:
+                                suggester.cancel()
+                            if app["suggest_task"]:
+                                app["suggest_task"].cancel()
                     payload = json.dumps(parsed)
                     for other in list(clients):
                         if other is not ws and not other.closed:

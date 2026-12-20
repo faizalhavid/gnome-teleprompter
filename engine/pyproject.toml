@@ -10,6 +10,7 @@ requires-python = ">=3.11"
 dependencies = [
     "aiohttp>=3.9",
     "qrcode>=7.4",
+    "rapidfuzz>=3",
 ]
 
 [dependency-groups]

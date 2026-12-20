@@ -1,4 +1,25 @@
 /* Panel */
+/* Tema (T-19). Default .tp-window adalah gelap. */
+.tp-window.tp-theme-terang {
+    background-color: rgba(255, 255, 255, 0.94);
+    border-color: rgba(0, 0, 0, 0.10);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.25);
+}
+.tp-window.tp-theme-terang .tp-panel-label { color: #111111; }
+.tp-window.tp-theme-terang .tp-line.tp-future { color: rgba(0, 0, 0, 0.45); }
+.tp-window.tp-theme-terang .tp-line.tp-next { color: rgba(0, 0, 0, 0.72); }
+.tp-window.tp-theme-terang .tp-line.tp-past { color: rgba(0, 0, 0, 0.20); }
+.tp-window.tp-theme-terang .tp-line.tp-current { color: #000000; background-color: rgba(255, 190, 0, 0.22); }
+.tp-window.tp-theme-terang .tp-heading { color: #8a6100; }
+.tp-window.tp-theme-terang .tp-time, .tp-window.tp-theme-terang .tp-value { color: rgba(0, 0, 0, 0.72); }
+
+.tp-window.tp-theme-kontras { background-color: #000000; border-color: #ffffff; }
+.tp-window.tp-theme-kontras .tp-line.tp-future { color: rgba(255, 255, 255, 0.85); }
+.tp-window.tp-theme-kontras .tp-line.tp-next { color: #ffffff; }
+.tp-window.tp-theme-kontras .tp-line.tp-past { color: rgba(255, 255, 255, 0.45); }
+.tp-window.tp-theme-kontras .tp-line.tp-current { color: #ffffff; background-color: rgba(255, 216, 102, 0.30); }
+.tp-window.tp-theme-kontras .tp-heading { color: #ffd866; }
+
 .tp-panel-label {
     font-weight: bold;
     padding: 0 6px;
@@ -99,6 +120,22 @@
     padding: 6px 10px;
     color: #ffffff;
     selection-background-color: rgba(255, 216, 102, 0.35);
+}
+.tp-caption {
+    font-size: 15px;
+    color: rgba(255, 255, 255, 0.88);
+    background-color: rgba(10, 10, 12, 0.72);
+    border-radius: 10px;
+    padding: 6px 12px;
+    text-align: center;
+}
+.tp-suggest {
+    font-size: 15px;
+    color: #ffe9a8;
+    background-color: rgba(60, 48, 8, 0.88);
+    border: 1px solid rgba(255, 216, 102, 0.45);
+    border-radius: 10px;
+    padding: 8px 12px;
 }
 .tp-track { height: 3px; margin: 0 18px; background-color: rgba(255, 255, 255, 0.10); border-radius: 2px; }
 .tp-fill  { height: 3px; background-color: #ffd866; border-radius: 2px; }

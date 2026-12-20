@@ -44,6 +44,7 @@ const KEY_NAMES = [
     'next-line', 'prev-line', 'restart', 'reload', 'panic-hide', 'interrupt',
     'click-through', 'opacity-up', 'opacity-down',
     'next-heading', 'prev-heading', 'center-window', 'quick-edit',
+    'cycle-theme', 'next-script', 'suggest', 'voice-follow',
 ];
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -117,7 +118,17 @@ export default class PanelTeleprompterExtension extends Extension {
         this._rampStart = 0;
         this._drag = null;
 
+        this._scriptDir = GLib.build_filenamev([GLib.get_home_dir(), 'teleprompter']);
         this._scriptPath = GLib.build_filenamev([GLib.get_home_dir(), 'teleprompter.txt']);
+        const savedScript = this._settings.get_string('script-name');
+        if (savedScript) {
+            const candidate = GLib.build_filenamev([this._scriptDir, savedScript]);
+            if (GLib.file_test(candidate, GLib.FileTest.IS_REGULAR))
+                this._scriptPath = candidate;
+        }
+        this._theme = this._settings.get_string('theme');
+        this._voiceFollow = this._settings.get_boolean('voice-follow-enabled');
+        this._targetMinutes = this._settings.get_int('target-minutes');
 
         this._items = [];
         this._cur = -1;
@@ -141,19 +152,26 @@ export default class PanelTeleprompterExtension extends Extension {
         this._watchScript();
 
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this._reposition());
+        this._ifaceSettings = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
+        this._schemeId = this._ifaceSettings.connect('changed::color-scheme', () => {
+            if (this._theme === 'auto')
+                this._applyTheme();
+        });
 
         this._rev = 0;
         this._ipc = new TeleprompterIpc({
             onCmd: msg => this._handleCmd(msg),
+            onMessage: msg => this._handleEngineMsg(msg),
         });
         this._ipc.start();
+        this._watchScreencast();
 
         this._loadScript(true);
         this._updateTime();
     }
 
     disable() {
-        for (const id of [this._tickId, this._cdId, this._reloadId]) {
+        for (const id of [this._tickId, this._cdId, this._reloadId, this._captionHideId]) {
             if (id)
                 GLib.Source.remove(id);
         }
@@ -185,6 +203,17 @@ export default class PanelTeleprompterExtension extends Extension {
             this._button = null;
         }
 
+        if (this._schemeId)
+            this._ifaceSettings.disconnect(this._schemeId);
+        this._schemeId = 0;
+        if (this._screencastController && this._screencastId)
+            this._screencastController.disconnect(this._screencastId);
+        this._screencastController = null;
+        this._screencastId = 0;
+        for (const h of this._screencastHandles ?? []) {
+            try { h.handle.disconnect(h.id); } catch (_e) { /* abaikan */ }
+        }
+        this._screencastHandles = [];
         this._ipc?.stop();
         this._ipc = null;
         this._items = [];
@@ -355,6 +384,39 @@ export default class PanelTeleprompterExtension extends Extension {
         this._cdLabel.set_pivot_point(0.5, 0.5);
         this._view.add_child(this._cdLabel);
 
+        // Strip caption (EN + terjemahan) di bawah area teks.
+        this._captionLabel = new St.Label({
+            style_class: 'tp-caption',
+            x_expand: true,
+            y_align: Clutter.ActorAlign.END,
+            margin_bottom: 10,
+            margin_left: 20,
+            margin_right: 20,
+            visible: false,
+            reactive: false,
+        });
+        this._captionLabel.clutter_text.line_wrap = true;
+        this._view.add_child(this._captionLabel);
+
+        // Kartu saran Ollama; klik untuk tutup + batalkan generasi.
+        this._suggestLabel = new St.Label({
+            style_class: 'tp-suggest',
+            x_expand: true,
+            y_align: Clutter.ActorAlign.START,
+            margin_top: 8,
+            margin_left: 20,
+            margin_right: 20,
+            visible: false,
+            reactive: true,
+        });
+        this._suggestLabel.clutter_text.line_wrap = true;
+        this._suggestLabel.connect('button-press-event', () => {
+            this._suggestLabel.hide();
+            this._ipc?.sendCommand('suggest_cancel');
+            return Clutter.EVENT_STOP;
+        });
+        this._view.add_child(this._suggestLabel);
+
         this._win.add_child(this._view);
 
         // Progress
@@ -400,6 +462,7 @@ export default class PanelTeleprompterExtension extends Extension {
         this._bar.add_child(this._btn({text: '⌂'}, () => this._centerWindow()));
         this._bar.add_child(new St.Widget({x_expand: true}));
 
+        this._bar.add_child(this._btn({text: '🎯'}, () => this._applyPacing()));
         this._timeLabel = new St.Label({style_class: 'tp-time', text: '00:00'});
         this._bar.add_child(this._timeLabel);
         this._bar.add_child(this._btn({text: '✎'}, () => this._toggleQuickEdit()));
@@ -424,6 +487,7 @@ export default class PanelTeleprompterExtension extends Extension {
         this._win.add_child(this._editRow);
 
         this._applyMirror();
+        this._applyTheme();
         Main.layoutManager.addTopChrome(this._win);
     }
 
@@ -497,6 +561,85 @@ export default class PanelTeleprompterExtension extends Extension {
             this._hideWindow();
         else
             this._showWindow();
+    }
+
+    _resolvedTheme() {
+        if (this._theme && this._theme !== 'auto')
+            return this._theme;
+        const scheme = this._ifaceSettings?.get_string('color-scheme') ?? '';
+        return scheme.includes('dark') ? 'gelap' : 'terang';
+    }
+
+    _applyTheme() {
+        for (const t of ['gelap', 'terang', 'kontras'])
+            this._win.remove_style_class_name(`tp-theme-${t}`);
+        this._win.add_style_class_name(`tp-theme-${this._resolvedTheme()}`);
+    }
+
+    _cycleTheme() {
+        const order = ['auto', 'gelap', 'terang', 'kontras'];
+        const next = order[(order.indexOf(this._theme ?? 'auto') + 1) % order.length];
+        this._theme = next;
+        this._settings.set_string('theme', next);
+        this._applyTheme();
+    }
+
+    _pauseSecondsLeft() {
+        let total = 0;
+        for (const it of this._items) {
+            if (it.type === 'pause' && !it.done)
+                total += it.sec;
+        }
+        return total;
+    }
+
+    _idealSpeed() {
+        if (!this._targetMinutes || !this._vadj?.upper)
+            return null;
+        const dur = this._targetMinutes * 60 - this._pauseSecondsLeft();
+        if (dur <= 5)
+            return null;
+        return clamp(Math.round(this._vadj.upper / dur), SPEED_MIN, SPEED_MAX);
+    }
+
+    _applyPacing() {
+        const ideal = this._idealSpeed();
+        if (ideal === null)
+            return;
+        this._speed = ideal;
+        this._settings.set_int('speed', ideal);
+        this._speedLabel?.set_text(String(ideal));
+        this._timeCache = '';
+        this._updateTime();
+    }
+
+    _cycleScript() {
+        let names = [];
+        try {
+            const dir = Gio.File.new_for_path(this._scriptDir);
+            const info = dir.query_info('standard::name', Gio.FileQueryInfoFlags.NONE, null);
+            // enumerate manual via GLib dir listing (folder mungkin belum ada)
+            const entries = GLib.dir_read_names(dir.get_path()) ?? [];
+            names = entries.filter(n => n.endsWith('.txt')).sort();
+            void info;
+        } catch (_e) {
+            names = [];
+        }
+        if (names.length === 0)
+            return;
+        const currentName = this._scriptPath.startsWith(this._scriptDir)
+            ? GLib.path_get_basename(this._scriptPath) : null;
+        const idx = names.indexOf(currentName);
+        const next = names[(idx + 1) % names.length];
+        this._pause();
+        this._cancelCountdown();
+        this._elapsed = 0;
+        this._scriptPath = GLib.build_filenamev([this._scriptDir, next]);
+        this._settings.set_string('script-name', next);
+        this._watchScript();
+        this._loadScript(false);
+        this._timeCache = '';
+        this._updateTime();
     }
 
     _baseOpacity() {
@@ -762,6 +905,11 @@ export default class PanelTeleprompterExtension extends Extension {
     }
 
     _watchScript() {
+        if (this._fileMonitor) {
+            this._fileMonitor.disconnect(this._fileMonitorId);
+            this._fileMonitor.cancel();
+            this._fileMonitor = null;
+        }
         try {
             const file = Gio.File.new_for_path(this._scriptPath);
             this._fileMonitor = file.monitor_file(Gio.FileMonitorFlags.NONE, null);
@@ -945,6 +1093,101 @@ export default class PanelTeleprompterExtension extends Extension {
         }
     }
 
+    // WP-X (opsional): sembunyikan saat sesi screencast/remote-access mulai.
+    // API terverifikasi dari source Shell 50: backend.get_remote_access_controller()
+    // dengan sinyal 'new-handle'; handle punya sinyal 'stopped'.
+    _watchScreencast() {
+        try {
+            const controller = global.backend?.get_remote_access_controller?.();
+            if (!controller)
+                return;
+            this._screencastController = controller;
+            this._screencastHandles = [];
+            this._screencastId = controller.connect('new-handle', (_c, handle) => {
+                if (this._win?.visible && !this._panicked) {
+                    this._screencastHidden = true;
+                    this._pause();
+                    this._win.hide();
+                    this._panelLabel.set_text('Teleprompter');
+                }
+                const id = handle.connect('stopped', () => {
+                    if (this._screencastHidden) {
+                        this._screencastHidden = false;
+                        this._showWindow();
+                    }
+                });
+                this._screencastHandles.push({handle, id});
+            });
+        } catch (e) {
+            console.log(`panel-teleprompter: deteksi screencast nonaktif (${e})`);
+        }
+    }
+
+    _handleEngineMsg(msg) {
+        if (msg.type === 'caption') {
+            this._showCaption(msg);
+        } else if (msg.type === 'translation') {
+            if (this._captionLabel.visible) {
+                const cur = this._captionLabel.get_text();
+                this._captionLabel.set_text(`${cur}\n${msg.text}`);
+                this._armCaptionHide();
+            }
+        } else if (msg.type === 'suggestion') {
+            if (msg.text) {
+                this._suggestLabel.set_text(`💡 ${msg.text}`);
+                this._suggestLabel.show();
+            }
+            if (msg.done && !msg.text)
+                this._suggestLabel.hide();
+        } else if (msg.type === 'follow') {
+            this._applyFollow(msg);
+        }
+    }
+
+    _showCaption(msg) {
+        const who = msg.src === 'me' ? '🎙' : '🔊';
+        this._captionLabel.set_text(`${who} ${msg.text}`);
+        this._captionLabel.show();
+        this._armCaptionHide();
+    }
+
+    _armCaptionHide() {
+        if (this._captionHideId)
+            GLib.Source.remove(this._captionHideId);
+        this._captionHideId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 6000, () => {
+            this._captionHideId = 0;
+            this._captionLabel?.hide();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _applyFollow(msg) {
+        if (!this._voiceFollow || typeof msg.idx !== 'number')
+            return;
+        if ((msg.confidence ?? 0) < 0.75)
+            return;
+        const sel = [];
+        this._items.forEach((it, i) => {
+            if (it.sel)
+                sel.push(i);
+        });
+        const editableIdx = sel[msg.idx];
+        if (editableIdx === undefined || Math.abs(editableIdx - this._cur) > 3)
+            return;
+        const max = Math.max(this._vadj.upper - this._vadj.page_size, 0);
+        const target = clamp(this._ac(this._items[editableIdx].actor) - FOCUS_Y + 2, 0, max);
+        this._animateTo(target);
+    }
+
+    _toggleVoiceFollow() {
+        this._voiceFollow = !this._voiceFollow;
+        this._settings.set_boolean('voice-follow-enabled', this._voiceFollow);
+    }
+
+    _requestSuggestion() {
+        this._ipc?.sendCommand('suggest');
+    }
+
     _setFontSize(value) {
         const max = this._vadj?.upper - this._vadj?.page_size;
         const frac = max > 0 ? this._vadj.value / max : 0;
@@ -1017,7 +1260,13 @@ export default class PanelTeleprompterExtension extends Extension {
         else if (this._running)
             state = '▶';
 
-        const text = `${fmtTime(this._elapsed)}  ·  sisa ${fmtTime(remaining)}`;
+        const remainingTotal = remaining + this._pauseSecondsLeft();
+        let text = `${fmtTime(this._elapsed)}  ·  sisa ${fmtTime(remainingTotal)}`;
+        if (this._targetMinutes > 0) {
+            const delta = this._elapsed + remainingTotal - this._targetMinutes * 60;
+            const sign = delta >= 0 ? '+' : '−';
+            text += `  ·  target ${sign}${fmtTime(Math.abs(delta))}`;
+        }
         const panel = `${state} ${fmtTime(this._elapsed)}`;
         const key = text + panel;
         if (key === this._timeCache)
@@ -1269,6 +1518,10 @@ export default class PanelTeleprompterExtension extends Extension {
             'prev-heading': () => this._jumpHeading(-1),
             'center-window': () => this._centerWindow(),
             'quick-edit': () => this._toggleQuickEdit(),
+            'cycle-theme': () => this._cycleTheme(),
+            'next-script': () => this._cycleScript(),
+            'suggest': () => this._requestSuggestion(),
+            'voice-follow': () => this._toggleVoiceFollow(),
         };
 
         this._boundKeys = [];

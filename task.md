@@ -74,4 +74,45 @@ membutuhkan satu login ulang atau shell `--devkit` (modul ESM ter-cache).
   mempertahankan posisi. Bukti: smoke devkit bersih; logika penggantian
   satu kalimat dalam satu baris divalidasi terhadap output parser.
   Interaksi ketik langsung pending uji manual.
-- [ ] T-11 (parsial), T-16 (HP), T-18..T-37 — belum.
+- [x] **T-11 Pintasan tutup cepat + ringkasan** — semua hotkey di schema
+  (default tidak bentrok) dan tercantum di README.
+- [x] **T-18 Spike blur** — Shell.BlurEffect mem-blur konten aktor sendiri;
+  tidak dipakai, diganti latar solid semi-transparan + opasitas. Lihat
+  docs/benchmarks.md.
+- [x] **T-19 Preset tema** — gelap/terang/kontras via class CSS, auto
+  mengikuti color-scheme sistem, cycle Super+Alt+F9, opasitas slider-set.
+- [x] **T-21 Target durasi** — setting target-minutes; label menampilkan
+  sisa termasuk [pause] + selisih target; tombol 🎯 sesuaikan otomatis.
+- [x] **T-23 Banyak naskah** — ~/teleprompter/*.txt, Super+Alt+n berganti,
+  nama terakhir di GSettings (script-name), monitor mengikuti file aktif.
+- [x] **T-24 Spike benchmark (parsial)** — tercatat di docs/benchmarks.md:
+  parec/pactl belum terpasang di mesin, pw-record ada; latensi STT/terjemah
+  belum terukur (dependensi/model audio belum diinstal).
+- [x] **T-25 Penangkap audio** — stream_utterances (parec/pw-cat, VAD energi,
+  tanpa tulis disk); teruji unit segmentasi.
+- [x] **T-26 STT final** — Transcriber faster-whisper opsional (degradasi
+  anggun), vad_filter, beam 1. Belum terukur tanpa model terpasang.
+- [x] **T-27 Terjemah** — Translator Argos→Ollama fallback; tanpa keduanya
+  nonaktif dengan anggun. Latensi belum terukur (lihat T-24).
+- [x] **T-28 UI caption** — strip dua baris (asli + terjemahan) dengan
+  indikator sumber 🎙/🔊, memudar setelah 6 dtk hening; teks biasa aman.
+- [ ] **T-29 Hasil sementara** — belum (LocalAgreement menyusul).
+- [x] **T-30 Pencocokan naskah** — rapidfuzz ±5 kalimat dari posisi terakhir,
+  bonus kata terakhir; teruji unit. Akurasi ≥90% pada rekaman uji belum
+  diukur (butuh pipeline audio nyata T-24).
+- [x] **T-31 Integrasi gulir** — follow dengan confidence ≥0,75 dan selisih
+  ≤3 kalimat menggerakkan gulir; toggle Super+Alt+f, default mati.
+- [x] **T-32 Benchmark model** — lihat docs/benchmarks.md (zed-fast 0,5 dtk
+  warm tercepat; qwen2.5-coder:3b ~10,7 dtk cold).
+- [x] **T-33 Klien Ollama + prompt** — streaming /api/chat, konteks
+  teleprompter-context.md dibatasi 4000 char, num_predict 160.
+- [x] **T-34 UI kartu saran** — kartu kuning streamed, klik untuk tutup +
+  cancel generasi (hotkey Super+Alt+s untuk meminta).
+- [x] **T-35 Deteksi screencast** — sinyal 'new-handle' remote-access
+  controller terverifikasi dari source Shell 50; sembunyi saat sesi mulai,
+  tampil lagi saat stopped (terproteksi try/catch). Portal browser entire-
+  screen mungkin tidak memicu handle ini — HP tetap cara utama.
+- [x] **T-36 README dan panduan pasang** — README.md lengkap.
+- [x] **T-37 Uji regresi** — parser 9/9, engine pytest 11/11, schema strict,
+  web build OK, smoke devkit bersih (IPC tersambung). Matriks manual
+  (HP nyata, HiDPI, 500 kalimat, drag pointer) masih perlu uji manusia.

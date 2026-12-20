@@ -7,8 +7,13 @@ import logging
 
 from aiohttp import web
 
+from .audio import stream_utterances
 from .config import load_config
-from .server import create_app
+from .follow import ScriptMatcher
+from .server import broadcast, create_app
+from .stt import Transcriber
+from .suggest import Suggester
+from .translate import Translator
 
 
 async def amain() -> None:
@@ -33,8 +38,44 @@ async def amain() -> None:
     from pathlib import Path
 
     web_dir = Path(__file__).resolve().parents[3] / "web"
+    matcher = ScriptMatcher()
+    suggester = Suggester(cfg.ollama_url, cfg.ollama_model) if cfg.suggest_enabled else None
+    translator = Translator(cfg.ollama_url, cfg.ollama_model if cfg.translate_enabled else "")
+    transcriber = Transcriber(cfg.stt_model) if cfg.audio_enabled else None
+
+    async def _pipeline(kind: str) -> None:
+        import time as _time
+
+        caption_id = 0
+        try:
+            async for pcm in stream_utterances(kind):
+                text = await transcriber.transcribe(pcm)  # type: ignore[union-attr]
+                if not text:
+                    continue
+                caption_id += 1
+                cid = f"c{caption_id}"
+                await broadcast(app, {"type": "caption", "id": cid, "src": kind,
+                                      "lang": "en", "text": text, "final": True,
+                                      "t0": _time.time(), "t1": _time.time()})
+                if cfg.translate_enabled:
+                    indo = await translator.translate_en_id(text)
+                    if indo:
+                        await broadcast(app, {"type": "translation", "ref": cid,
+                                              "text": indo})
+                if kind == "me":
+                    hit = matcher.match(text)
+                    if hit:
+                        idx, conf = hit
+                        await broadcast(app, {"type": "follow", "idx": idx, "confidence": conf})
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            print(f"audio pipeline {kind} berhenti: {e}", flush=True)
+
     app = create_app(
         cfg.token,
+        matcher=matcher,
+        suggester=suggester,
         web_dir=web_dir if web_dir.exists() else None,
         public_host=public_host,
         idle_timeout_sec=cfg.idle_stop_minutes * 60,
@@ -45,11 +86,17 @@ async def amain() -> None:
     site = web.TCPSite(runner, cfg.host, cfg.port)
     await site.start()
     print(f"tp-engine berjalan di http://{cfg.host}:{cfg.port} (token di config.toml)", flush=True)
+    audio_tasks = []
+    if cfg.audio_enabled and transcriber is not None:
+        for kind in ("them", "me"):
+            audio_tasks.append(asyncio.create_task(_pipeline(kind)))
     try:
         await stop.wait()
     except asyncio.CancelledError:
         pass
     finally:
+        for t in audio_tasks:
+            t.cancel()
         await runner.cleanup()
 
 

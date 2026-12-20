@@ -25,6 +25,12 @@ class Config:
     port: int = 8765
     token: str = ""
     idle_stop_minutes: int = 0  # 0 = nonaktif
+    audio_enabled: bool = False
+    stt_model: str = "base.en"
+    translate_enabled: bool = False
+    ollama_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "qwen2.5-coder:3b"
+    suggest_enabled: bool = False
 
 
 def load_config(path: Path = CONFIG_PATH) -> Config:
@@ -36,6 +42,12 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
         cfg.port = int(section.get("port", cfg.port))
         cfg.token = str(section.get("token", ""))
         cfg.idle_stop_minutes = int(section.get("idle_stop_minutes", 0))
+        cfg.audio_enabled = bool(section.get("audio_enabled", False))
+        cfg.stt_model = str(section.get("stt_model", cfg.stt_model))
+        cfg.translate_enabled = bool(section.get("translate_enabled", False))
+        cfg.ollama_url = str(section.get("ollama_url", cfg.ollama_url))
+        cfg.ollama_model = str(section.get("ollama_model", cfg.ollama_model))
+        cfg.suggest_enabled = bool(section.get("suggest_enabled", False))
     if not cfg.token:
         cfg.token = secrets.token_urlsafe(32)
         _save_token(cfg, path)

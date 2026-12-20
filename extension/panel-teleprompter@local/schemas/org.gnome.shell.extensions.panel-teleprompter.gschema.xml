@@ -65,6 +65,14 @@
     <key name="opacity-down" type="as"><default><![CDATA[['<Super><Alt><Shift>o']]]></default><summary>Opasitas turun</summary></key>
     <key name="next-heading" type="as"><default><![CDATA[['<Super><Alt>Page_Down']]]></default><summary>Loncat ke heading berikutnya</summary></key>
     <key name="prev-heading" type="as"><default><![CDATA[['<Super><Alt>Page_Up']]]></default><summary>Loncat ke heading sebelumnya</summary></key>
+    <key name="theme" type="s"><default>'auto'</default><summary>Tema jendela: auto/gelap/terang/kontras</summary></key>
+    <key name="target-minutes" type="i"><default>0</default><summary>Target durasi presentasi (menit, 0=nonaktif)</summary></key>
+    <key name="script-name" type="s"><default>''</default><summary>Nama file naskah terakhir di ~/teleprompter/</summary></key>
+    <key name="cycle-theme" type="as"><default><![CDATA[['<Super><Alt>F9']]]></default><summary>Ganti tema jendela</summary></key>
+    <key name="next-script" type="as"><default><![CDATA[['<Super><Alt>n']]]></default><summary>Naskah berikutnya di ~/teleprompter/</summary></key>
+    <key name="voice-follow-enabled" type="b"><default>false</default><summary>Ikuti ucapan pembicara (voice-follow)</summary></key>
+    <key name="suggest" type="as"><default><![CDATA[['<Super><Alt>s']]]></default><summary>Minta saran jawaban dari Ollama</summary></key>
+    <key name="voice-follow" type="as"><default><![CDATA[['<Super><Alt>f']]]></default><summary>Alihkan voice-follow</summary></key>
     <key name="quick-edit" type="as"><default><![CDATA[['<Super><Alt>e']]]></default><summary>Quick edit kalimat aktif (Enter simpan, Esc batal)</summary></key>
     <key name="center-window" type="as"><default><![CDATA[['<Super><Alt>0']]]></default><summary>Kembalikan jendela ke tengah</summary></key>
     <key name="click-through" type="as">
