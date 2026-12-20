@@ -40,9 +40,15 @@ function setEngineValue(key, value) {
 
 function spinRow(settings, key, title, subtitle, min, max, step = 1) {
     const row = new Adw.SpinRow({title, subtitle});
-    row.set_range(min, max);
-    row.set_step_increment(step);
-    row.set_digits(0);
+    const adjustment = new Gtk.Adjustment({
+        lower: min,
+        upper: max,
+        step_increment: step,
+        page_increment: step,
+    });
+    row.set_adjustment(adjustment);
+    if (typeof row.set_digits === 'function')
+        row.set_digits(0);
     row.set_value(settings.get_int(key));
     row.connect('notify::value', () => settings.set_int(key, Math.round(row.get_value())));
     settings.connect(`changed::${key}`, () => row.set_value(settings.get_int(key)));
@@ -143,8 +149,11 @@ export default class PanelTeleprompterPreferences extends ExtensionPreferences {
             description: 'Web remote & AI (systemd user: tp-engine)',
         });
         const portRow = new Adw.SpinRow({title: 'Port', subtitle: 'Port server engine'});
-        portRow.set_range(1024, 65535);
-        portRow.set_digits(0);
+        portRow.set_adjustment(new Gtk.Adjustment({
+            lower: 1024, upper: 65535, step_increment: 1, page_increment: 10,
+        }));
+        if (typeof portRow.set_digits === 'function')
+            portRow.set_digits(0);
         portRow.set_value(parseInt(engineValue('port', '8765'), 10) || 8765);
         portRow.connect('notify::value', () => setEngineValue('port', String(Math.round(portRow.get_value()))));
         gEngine.add(portRow);
