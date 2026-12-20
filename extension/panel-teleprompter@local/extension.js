@@ -243,6 +243,11 @@ export default class PanelTeleprompterExtension extends Extension {
             this._win.destroy();
             this._win = null;
         }
+        for (const id of this._buttonAllocIds ?? []) {
+            try { this._button?.disconnect(id); } catch (_e) { /* abaikan */ }
+        }
+        this._buttonAllocIds = [];
+        try { this._button?.remove_style_pseudo_class('active'); } catch (_e) { /* abaikan */ }
         if (this._button) {
             this._button.destroy();
             this._button = null;
@@ -275,11 +280,6 @@ export default class PanelTeleprompterExtension extends Extension {
         }
         this._menus = [];
         this._panelMenu = this._sentenceMenu = this._speedMenu = this._timerMenu = null;
-        for (const id of this._buttonAllocIds ?? []) {
-            try { this._button.disconnect(id); } catch (_e) { /* abaikan */ }
-        }
-        this._buttonAllocIds = [];
-        try { this._button?.remove_style_pseudo_class('active'); } catch (_e) { /* abaikan */ }
         this._ipc?.stop();
         this._ipc = null;
         this._items = [];
@@ -404,8 +404,8 @@ export default class PanelTeleprompterExtension extends Extension {
         const cfg = readEngineConfig();
         if (!cfg)
             return;
-        const url = `${cfg.httpBase}/?token=${cfg.token}`;
-        this._copyText(url);
+        // Jangan salin URL ber-token ke clipboard (tertinggal di sana);
+        // halaman /pair menampilkan QR untuk dipindai HP.
         try {
             Gio.AppInfo.launch_default_for_uri(`${cfg.httpBase}/pair`, null);
         } catch (e) {
@@ -715,8 +715,12 @@ export default class PanelTeleprompterExtension extends Extension {
             const item = this._ctxItem;
             if (!item)
                 return;
-            this._applyScriptEdit(item, (norm, it) =>
-                norm.slice(0, it.srcStart) + `\n// ${it.text}\n` + norm.slice(it.srcEnd));
+            this._applyScriptEdit(item, (norm, it) => {
+                const atStart = it.srcStart === 0 || norm[it.srcStart - 1] === '\n';
+                const atEnd = it.srcEnd >= norm.length || norm[it.srcEnd] === '\n';
+                const repl = `${atStart ? '' : '\n'}// ${it.text}${atEnd ? '' : '\n'}`;
+                return norm.slice(0, it.srcStart) + repl + norm.slice(it.srcEnd);
+            });
         });
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         act('↩ Undo last edit', () => this._undoScriptEdit());
