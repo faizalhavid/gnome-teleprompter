@@ -9,12 +9,13 @@ import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {parseScript} from './lib/parser.js';
-import {TeleprompterIpc} from './lib/ipc.js';
+import {TeleprompterIpc, readEngineConfig} from './lib/ipc.js';
 
 const WIN_W = 800;
-const VIEW_H = 230;
-const FOCUS_Y = 92;       // posisi "garis baca" dari atas area teks
+const VIEW_H = 230; // bawaan awal; kini preset di VIEW_HEIGHTS
+const VIEW_HEIGHTS = {s: 190, m: 280, l: 350};
 const FADE_H = 52;
 const TICK_MS = 16;
 
@@ -112,7 +113,14 @@ export default class PanelTeleprompterExtension extends Extension {
         this._speed = clamp(this._settings.get_int('speed'), SPEED_MIN, SPEED_MAX);
         this._fontSize = clamp(this._settings.get_int('font-size'), FONT_MIN, FONT_MAX);
         this._mirror = this._settings.get_boolean('mirror');
-        this._opacityPct = clamp(this._settings.get_int('opacity'), 70, 100);
+        this._opacityPct = clamp(this._settings.get_int('opacity'), 65, 100);
+        this._heightPreset = this._settings.get_string('height-preset');
+        this._viewH = VIEW_HEIGHTS[this._heightPreset] ?? VIEW_HEIGHTS.m;
+        this._focusY = Math.round(this._viewH * 0.4);
+        this._countdownFrom = this._settings.get_int('countdown-seconds');
+        this._pauseDefault = this._settings.get_int('pause-default');
+        this._ifaceSettings = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
+        this._animationsOn = this._ifaceSettings.get_boolean('enable-animations');
         this._posDx = this._settings.get_int('pos-dx');
         this._posDy = this._settings.get_int('pos-dy');
         this._rampStart = 0;
@@ -152,14 +160,40 @@ export default class PanelTeleprompterExtension extends Extension {
         this._watchScript();
 
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this._reposition());
-        this._ifaceSettings = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
         this._schemeId = this._ifaceSettings.connect('changed::color-scheme', () => {
             if (this._theme === 'auto')
                 this._applyTheme();
         });
 
+        this._presetId = this._settings.connect('changed::height-preset', () => this._applyHeightPreset());
+        this._fontId = this._settings.connect('changed::font-size', () => {
+            const v = clamp(this._settings.get_int('font-size'), FONT_MIN, FONT_MAX);
+            if (v !== this._fontSize) {
+                const max = this._vadj?.page_size > 0 ? this._vadj.upper - this._vadj.page_size : 0;
+                const frac = max > 0 ? this._vadj.value / max : 0;
+                this._fontSize = v;
+                this._applyContentStyle();
+                this._pendingFrac = frac;
+            }
+        });
+        this._mirrorId = this._settings.connect('changed::mirror', () => {
+            const v = this._settings.get_boolean('mirror');
+            if (v !== this._mirror) {
+                this._mirror = v;
+                this._applyMirror(true);
+            }
+        });
+        this._pauseId = this._settings.connect('changed::pause-default', () => {
+            this._pauseDefault = this._settings.get_int('pause-default');
+        });
+        this._animId = this._ifaceSettings.connect('changed::enable-animations', () => {
+            this._animationsOn = this._ifaceSettings.get_boolean('enable-animations');
+        });
         this._rev = 0;
         this._ipc = new TeleprompterIpc({
+            onStatus: connected => {
+                this._ipcConnected = connected;
+            },
             onCmd: msg => this._handleCmd(msg),
             onMessage: msg => this._handleEngineMsg(msg),
         });
@@ -206,6 +240,17 @@ export default class PanelTeleprompterExtension extends Extension {
         if (this._schemeId)
             this._ifaceSettings.disconnect(this._schemeId);
         this._schemeId = 0;
+        if (this._presetId)
+            this._settings.disconnect(this._presetId);
+        this._presetId = 0;
+        for (const k of ['_fontId', '_mirrorId', '_pauseId']) {
+            if (this[k])
+                this._settings.disconnect(this[k]);
+            this[k] = 0;
+        }
+        if (this._animId)
+            this._ifaceSettings.disconnect(this._animId);
+        this._animId = 0;
         if (this._screencastController && this._screencastId)
             this._screencastController.disconnect(this._screencastId);
         this._screencastController = null;
@@ -214,6 +259,11 @@ export default class PanelTeleprompterExtension extends Extension {
             try { h.handle.disconnect(h.id); } catch (_e) { /* abaikan */ }
         }
         this._screencastHandles = [];
+        for (const m of this._menus ?? []) {
+            try { m.destroy(); } catch (_e) { /* sudah hancur */ }
+        }
+        this._menus = [];
+        this._panelMenu = this._sentenceMenu = this._speedMenu = this._timerMenu = null;
         this._ipc?.stop();
         this._ipc = null;
         this._items = [];
@@ -241,13 +291,371 @@ export default class PanelTeleprompterExtension extends Extension {
                 return Clutter.EVENT_STOP;
             }
             if (btn === 3) {
-                this._loadScript(false);
-                return Clutter.EVENT_STOP;
+                this._refreshPanelMenu();
+                return this._openMenu(this._panelMenu);
             }
             return Clutter.EVENT_PROPAGATE;
         });
 
         Main.panel.addToStatusArea(this.uuid, this._button, 0, 'center');
+        this._panelMenu = this._makeMenu(this._button);
+        this._panelMenuTitle = null;
+    }
+
+    _makeMenu(sourceActor) {
+        const menu = new PopupMenu.PopupMenu(sourceActor, 0.5, St.Side.TOP);
+        Main.uiGroup.add_child(menu.actor);
+        menu.actor.hide();
+        this._menus ??= [];
+        this._menus.push(menu);
+        menu.connect('destroy', () => {
+            this._menus = this._menus.filter(m => m !== menu);
+        });
+        return menu;
+    }
+
+    _closeOtherMenus(except) {
+        for (const m of this._menus ?? []) {
+            if (m !== except && m.isOpen)
+                m.close();
+        }
+    }
+
+    _openMenu(menu) {
+        this._closeOtherMenus(menu);
+        menu.open(0);
+        return Clutter.EVENT_STOP;
+    }
+
+    _openEditor(line = null) {
+        try {
+            const editor = this._settings.get_string('editor');
+            if (editor) {
+                const proc = new Gio.Subprocess({
+                    argv: [editor, this._scriptPath],
+                    flags: Gio.SubprocessFlags.NONE,
+                });
+                proc.init_async(null, (src, res) => {
+                    try { src.init_finish(res); } catch (e) {
+                        console.error(`panel-teleprompter: editor gagal jalan: ${e}`);
+                    }
+                });
+                return;
+            }
+            const uri = Gio.File.new_for_path(this._scriptPath).get_uri();
+            Gio.AppInfo.launch_default_for_uri(uri, null);
+            if (line)
+                console.log(`panel-teleprompter: editor dibuka (baris ${line} tidak diteruskan otomatis)`);
+        } catch (e) {
+            console.error(`panel-teleprompter: gagal buka editor: ${e}`);
+        }
+    }
+
+    _copyText(text) {
+        St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, text);
+    }
+
+    _showOnPhone() {
+        const cfg = readEngineConfig();
+        if (!cfg)
+            return;
+        const url = `${cfg.httpBase}/?token=${cfg.token}`;
+        this._copyText(url);
+        try {
+            Gio.AppInfo.launch_default_for_uri(`${cfg.httpBase}/pair`, null);
+        } catch (e) {
+            console.error(`panel-teleprompter: gagal buka halaman pairing: ${e}`);
+        }
+    }
+
+    _refreshPanelMenu() {
+        const menu = this._panelMenu;
+        menu.removeAll();
+        const add = item => menu.addMenuItem(item);
+        const act = (label, fn) => {
+            const item = new PopupMenu.PopupMenuItem(label);
+            item.connect('activate', () => fn());
+            add(item);
+            return item;
+        };
+        act(this._running ? '⏸ Jeda' : '▶ Mulai / Jeda', () => this._togglePlay());
+        act('⏮ Ulang dari awal', () => this._restart());
+        act('✎ Edit kalimat aktif', () => this._toggleQuickEdit());
+        act('📄 Buka naskah di editor', () => this._openEditor());
+        act('↻ Muat ulang naskah', () => this._loadScript(false));
+
+        const scriptSub = new PopupMenu.PopupSubMenuMenuItem('Ganti naskah');
+        const names = this._listScripts();
+        for (const name of names) {
+            const active = GLib.path_get_basename(this._scriptPath) === name;
+            const it = new PopupMenu.PopupMenuItem(`${active ? '✓ ' : ''}${name}`);
+            it.connect('activate', () => this._switchScript(name));
+            scriptSub.menu.addMenuItem(it);
+        }
+        if (names.length === 0)
+            scriptSub.menu.addMenuItem(new PopupMenu.PopupMenuItem('(folder ~/teleprompter kosong)'));
+        menu.addMenuItem(scriptSub);
+
+        const viewSub = new PopupMenu.PopupSubMenuMenuItem('Tampilan');
+        for (const [key, label] of [['gelap', 'Gelap'], ['terang', 'Terang'], ['kontras', 'Kontras tinggi']]) {
+            const it = new PopupMenu.PopupMenuItem(`${this._theme === key ? '✓ ' : ''}${label}`);
+            it.connect('activate', () => {
+                this._theme = key;
+                this._settings.set_string('theme', key);
+                this._applyTheme();
+            });
+            viewSub.menu.addMenuItem(it);
+        }
+        for (const [key, label] of [['s', 'Tinggi S'], ['m', 'Tinggi M'], ['l', 'Tinggi L']]) {
+            const it = new PopupMenu.PopupMenuItem(`${this._heightPreset === key ? '✓ ' : ''}${label}`);
+            it.connect('activate', () => this._settings.set_string('height-preset', key));
+            viewSub.menu.addMenuItem(it);
+        }
+        const mirrorItem = new PopupMenu.PopupSwitchMenuItem('Cermin', this._mirror);
+        mirrorItem.connect('toggled', (_i, state) => {
+            if (state !== this._mirror)
+                this._toggleMirror();
+        });
+        viewSub.menu.addMenuItem(mirrorItem);
+        const ctItem = new PopupMenu.PopupSwitchMenuItem('Tembus klik', this._clickThrough);
+        ctItem.connect('toggled', () => this._toggleClickThrough());
+        viewSub.menu.addMenuItem(ctItem);
+        for (const pct of [65, 80, 90, 100]) {
+            const it = new PopupMenu.PopupMenuItem(`${this._opacityPct === pct ? '✓ ' : ''}Opasitas ${pct}%`);
+            it.connect('activate', () => this._setOpacity(pct));
+            viewSub.menu.addMenuItem(it);
+        }
+        menu.addMenuItem(viewSub);
+
+        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        act('🙈 Sembunyikan sekarang', () => this._togglePanic());
+        act('📱 Tampilkan di HP…', () => this._showOnPhone());
+        if (this._ipcConnected) {
+            const trItem = new PopupMenu.PopupSwitchMenuItem('Transkrip suara', this._audioOn);
+            trItem.connect('toggled', (_i, state) => {
+                this._audioOn = state;
+                this._ipc?.sendCommand(state ? 'audio_start' : 'audio_stop');
+            });
+            menu.addMenuItem(trItem);
+        }
+        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        act('⚙ Pengaturan…', () => this.openPreferences());
+    }
+
+    _setOpacity(pct) {
+        this._opacityPct = clamp(pct, 65, 100);
+        this._settings.set_int('opacity', this._opacityPct);
+        if (this._win.visible && !this._interrupted && !this._panicked) {
+            this._win.remove_all_transitions();
+            this._win.opacity = this._baseOpacity();
+        }
+    }
+
+    _listScripts() {
+        try {
+            return (GLib.dir_read_names(this._scriptDir) ?? [])
+                .filter(n => n.endsWith('.txt')).sort();
+        } catch (_e) {
+            return [];
+        }
+    }
+
+    _switchScript(name) {
+        this._pause();
+        this._cancelCountdown();
+        this._elapsed = 0;
+        this._scriptPath = GLib.build_filenamev([this._scriptDir, name]);
+        this._settings.set_string('script-name', name);
+        this._watchScript();
+        this._loadScript(false);
+        this._timeCache = '';
+        this._updateTime();
+    }
+
+    _buildBarMenus() {
+        // Menu kecepatan: klik kanan pada angka kecepatan.
+        this._speedMenu = this._makeMenu(this._speedLabel);
+        for (const preset of [25, 45, 70, 100]) {
+            const it = new PopupMenu.PopupMenuItem(`${preset} px/detik`);
+            it.connect('activate', () => {
+                this._speed = clamp(preset, SPEED_MIN, SPEED_MAX);
+                this._settings.set_int('speed', this._speed);
+                this._speedLabel.set_text(String(this._speed));
+                this._timeCache = '';
+                this._updateTime();
+            });
+            this._speedMenu.addMenuItem(it);
+        }
+        const reset = new PopupMenu.PopupMenuItem('Atur ulang (45)');
+        reset.connect('activate', () => {
+            this._speed = 45;
+            this._settings.set_int('speed', 45);
+            this._speedLabel.set_text('45');
+            this._timeCache = '';
+            this._updateTime();
+        });
+        this._speedMenu.addMenuItem(reset);
+        this._speedLabel.set_reactive(true);
+        this._speedLabel.connect('button-press-event', (_a, event) => {
+            if (event.get_button() === 3)
+                return this._openMenu(this._speedMenu);
+            return Clutter.EVENT_PROPAGATE;
+        });
+
+        // Menu timer: klik kanan pada label waktu.
+        this._timerMenu = this._makeMenu(this._timeLabel);
+        const resetTimer = new PopupMenu.PopupMenuItem('Reset timer');
+        resetTimer.connect('activate', () => {
+            this._elapsed = 0;
+            this._timeCache = '';
+            this._updateTime();
+        });
+        this._timerMenu.addMenuItem(resetTimer);
+        this._timerMenu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        for (const mins of [0, 2, 3, 5, 7, 10]) {
+            const it = new PopupMenu.PopupMenuItem(
+                mins === 0 ? 'Target durasi: nonaktif' : `Target durasi: ${mins} menit`);
+            it.connect('activate', () => {
+                this._targetMinutes = mins;
+                this._settings.set_int('target-minutes', mins);
+                this._timeCache = '';
+                this._updateTime();
+            });
+            this._timerMenu.addMenuItem(it);
+        }
+        this._timeLabel.set_reactive(true);
+        this._timeLabel.connect('button-press-event', (_a, event) => {
+            if (event.get_button() === 3)
+                return this._openMenu(this._timerMenu);
+            return Clutter.EVENT_PROPAGATE;
+        });
+    }
+
+    _writeScriptAtomic(text) {
+        const tmpPath = `${this._scriptPath}.tmp`;
+        if (!GLib.file_set_contents(tmpPath, text))
+            throw new Error('file_set_contents gagal');
+        if (!GLib.rename(tmpPath, this._scriptPath))
+            throw new Error('rename gagal');
+    }
+
+    _applyScriptEdit(item, transform) {
+        let norm;
+        try {
+            norm = this._readNormalized();
+        } catch (e) {
+            console.error(`panel-teleprompter: edit gagal baca: ${e}`);
+            return;
+        }
+        if (norm === null || norm.slice(item.srcStart, item.srcEnd) !== item.text) {
+            console.log('panel-teleprompter: edit dibatalkan, naskah berubah di disk');
+            this._loadScript(false);
+            return;
+        }
+        const updated = transform(norm, item);
+        if (updated === null || updated === norm)
+            return;
+        try {
+            GLib.file_set_contents(`${this._scriptPath}.bak`, norm);
+            this._undoText = norm;
+            this._writeScriptAtomic(updated);
+        } catch (e) {
+            console.error(`panel-teleprompter: edit gagal simpan: ${e}`);
+            return;
+        }
+        this._loadScript(false);
+    }
+
+    _undoScriptEdit() {
+        if (!this._undoText)
+            return;
+        try {
+            const text = this._undoText;
+            this._undoText = null;
+            this._writeScriptAtomic(text);
+        } catch (e) {
+            console.error(`panel-teleprompter: urungkan gagal: ${e}`);
+            return;
+        }
+        this._loadScript(false);
+    }
+
+    _itemAtEvent(event) {
+        const [x, y] = event.get_coords();
+        const contentY = this._vadj.value + (y - this._view.get_allocation_box().y1);
+        let best = null;
+        let bestDist = Infinity;
+        for (const it of this._items) {
+            if (!it.sel)
+                continue;
+            const d = Math.abs(this._ac(it.actor) - contentY);
+            if (d < bestDist) {
+                bestDist = d;
+                best = it;
+            }
+        }
+        return best;
+    }
+
+    _buildSentenceMenu() {
+        const menu = this._makeMenu(this._view);
+        this._sentenceMenu = menu;
+        const act = (label, fn) => {
+            const item = new PopupMenu.PopupMenuItem(label);
+            item.connect('activate', () => fn());
+            menu.addMenuItem(item);
+        };
+        act('✎ Edit kalimat ini', () => {
+            if (!this._ctxItem)
+                return;
+            this._cur = this._items.indexOf(this._ctxItem);
+            this._sync();
+            this._toggleQuickEdit();
+        });
+        act('▶ Mulai dari sini', () => {
+            if (!this._ctxItem)
+                return;
+            const max = Math.max(this._vadj.upper - this._vadj.page_size, 0);
+            this._animateTo(clamp(this._ac(this._ctxItem.actor) - this._focusY + 2, 0, max));
+            this._play();
+        });
+        act('⧉ Salin kalimat', () => {
+            if (this._ctxItem)
+                this._copyText(this._ctxItem.text);
+        });
+        act('📄 Buka di editor', () => this._openEditor(this._ctxItem?.srcLine));
+        act('⏸ Sisipkan [pause] setelah baris ini', () => {
+            const item = this._ctxItem;
+            if (!item)
+                return;
+            this._applyScriptEdit(item, (norm, it) => {
+                const lineStart = norm.split('\n').slice(0, it.srcLine).join('\n').length + (it.srcLine > 0 ? 1 : 0);
+                const lineEnd = norm.indexOf('\n', lineStart);
+                const at = lineEnd === -1 ? norm.length : lineEnd;
+                return norm.slice(0, at) + `\n[pause ${this._pauseDefault ?? 3}]` + norm.slice(at);
+            });
+        });
+        act('⭐ Tandai penting', () => {
+            const item = this._ctxItem;
+            if (!item)
+                return;
+            this._applyScriptEdit(item, (norm, it) => {
+                const t = it.text;
+                const wrapped = t.startsWith('*') && t.endsWith('*') && t.length > 2;
+                const repl = wrapped ? t.slice(1, -1) : `*${t}*`;
+                return norm.slice(0, it.srcStart) + repl + norm.slice(it.srcEnd);
+            });
+        });
+        act('// Jadikan komentar', () => {
+            const item = this._ctxItem;
+            if (!item)
+                return;
+            this._applyScriptEdit(item, (norm, it) =>
+                norm.slice(0, it.srcStart) + `\n// ${it.text}\n` + norm.slice(it.srcEnd));
+        });
+        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        act('↩ Urungkan edit terakhir', () => this._undoScriptEdit());
+        return menu;
     }
 
     // ------------------------------------------------------------------
@@ -263,13 +671,16 @@ export default class PanelTeleprompterExtension extends Extension {
             width: WIN_W,
         });
         this._win.connect('enter-event', () => {
+            this._setBarCompact(false);
             if (this._running)
                 this._dimBar(false);
             return Clutter.EVENT_PROPAGATE;
         });
         this._win.connect('leave-event', () => {
-            if (this._running)
+            if (this._running) {
+                this._setBarCompact(true);
                 this._dimBar(true);
+            }
             return Clutter.EVENT_PROPAGATE;
         });
 
@@ -280,12 +691,18 @@ export default class PanelTeleprompterExtension extends Extension {
         // dan konten yang lebih tinggi cukup di-clip + digeser manual.
         this._view = new Clutter.Actor({
             layout_manager: new Clutter.BinLayout(),
-            height: VIEW_H,
+            height: this._viewH,
             width: WIN_W,
             clip_to_allocation: true,
             reactive: true,
         });
         this._view.connect('button-press-event', (_a, event) => {
+            if (event.get_button() === 3) {
+                this._ctxItem = this._itemAtEvent(event);
+                if (!this._sentenceMenu)
+                    this._buildSentenceMenu();
+                return this._openMenu(this._sentenceMenu);
+            }
             if (event.get_button() === 1) {
                 const [x, y] = event.get_coords();
                 this._drag = {startX: x, startY: y, winX: this._win.x, winY: this._win.y, moved: false};
@@ -469,6 +886,9 @@ export default class PanelTeleprompterExtension extends Extension {
         this._bar.add_child(this._btn({icon: 'window-close-symbolic'}, () => this._hideWindow()));
 
         this._win.add_child(this._bar);
+        this._buildBarMenus();
+        this._compactWidgets = this._bar.get_children()
+            .filter(c => c !== this._playBtn && c !== this._timeLabel);
 
         // Baris quick-edit (T-10): St.Entry berisi kalimat aktif.
         this._editRow = new St.BoxLayout({style_class: 'tp-edit-row', x_expand: true, visible: false});
@@ -536,7 +956,7 @@ export default class PanelTeleprompterExtension extends Extension {
         this._win.ease({
             opacity: this._baseOpacity(),
             translation_y: 0,
-            duration: 240,
+            duration: this._dur(240),
             mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
         });
     }
@@ -550,7 +970,7 @@ export default class PanelTeleprompterExtension extends Extension {
         this._win.ease({
             opacity: 0,
             translation_y: -28,
-            duration: 170,
+            duration: this._dur(170),
             mode: Clutter.AnimationMode.EASE_IN_QUAD,
             onComplete: () => this._win?.hide(),
         });
@@ -642,6 +1062,23 @@ export default class PanelTeleprompterExtension extends Extension {
         this._updateTime();
     }
 
+    _dur(ms) {
+        return this._animationsOn === false ? 0 : ms;
+    }
+
+    _applyHeightPreset() {
+        const max = this._vadj?.page_size > 0 ? this._vadj.upper - this._vadj.page_size : 0;
+        const frac = max > 0 ? this._vadj.value / max : 0;
+        this._heightPreset = this._settings.get_string('height-preset');
+        this._viewH = VIEW_HEIGHTS[this._heightPreset] ?? VIEW_HEIGHTS.m;
+        this._focusY = Math.round(this._viewH * 0.4);
+        this._view.set_height(this._viewH);
+        this._topSpacer?.set_height(this._focusY);
+        this._bottomSpacer?.set_height(this._viewH - this._focusY);
+        this._pendingFrac = frac;
+        this._updateRange();
+    }
+
     _baseOpacity() {
         return Math.round((this._opacityPct ?? 100) * 2.55);
     }
@@ -671,7 +1108,7 @@ export default class PanelTeleprompterExtension extends Extension {
     }
 
     _changeOpacity(delta) {
-        this._opacityPct = clamp(this._opacityPct + delta, 70, 100);
+        this._opacityPct = clamp(this._opacityPct + delta, 65, 100);
         this._settings.set_int('opacity', this._opacityPct);
         if (this._win.visible && !this._interrupted && !this._panicked) {
             this._win.remove_all_transitions();
@@ -682,7 +1119,7 @@ export default class PanelTeleprompterExtension extends Extension {
     _jumpHeading(dir) {
         if (!this._vadj?.page_size)
             return;
-        const p = this._vadj.value + FOCUS_Y;
+        const p = this._vadj.value + this._focusY;
         let target = null;
         for (let i = 0; i < this._items.length; i++) {
             const it = this._items[i];
@@ -699,7 +1136,7 @@ export default class PanelTeleprompterExtension extends Extension {
         if (target === null)
             return;
         const max = Math.max(this._vadj.upper - this._vadj.page_size, 0);
-        this._animateTo(clamp(target - FOCUS_Y + 2, 0, max));
+        this._animateTo(clamp(target - this._focusY + 2, 0, max));
     }
 
     // Panic hide: sembunyi seketika tanpa animasi (untuk share screen).
@@ -843,6 +1280,11 @@ export default class PanelTeleprompterExtension extends Extension {
         this._loadScript(false);
     }
 
+    _setBarCompact(compact) {
+        for (const w of this._compactWidgets ?? [])
+            w.visible = !compact;
+    }
+
     _dimBar(dim) {
         this._bar.remove_transition('opacity');
         this._bar.ease({
@@ -931,7 +1373,7 @@ export default class PanelTeleprompterExtension extends Extension {
     }
 
     _parse(raw) {
-        return parseScript(raw);
+        return parseScript(raw, {defaultPause: this._pauseDefault ?? 3});
     }
 
     _makeActor(item) {
@@ -947,6 +1389,7 @@ export default class PanelTeleprompterExtension extends Extension {
             });
             label.set_pivot_point(0.5, 0.5);
             const ct = label.clutter_text;
+            ct.set_line_alignment(Pango.Alignment.CENTER);
             ct.line_wrap = true;
             ct.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
             ct.ellipsize = Pango.EllipsizeMode.NONE;
@@ -971,7 +1414,8 @@ export default class PanelTeleprompterExtension extends Extension {
         const frac = !initial && max > 0 ? this._vadj.value / max : 0;
 
         this._content.destroy_all_children();
-        this._content.add_child(new Clutter.Actor({height: FOCUS_Y}));
+        this._topSpacer = new Clutter.Actor({height: this._focusY});
+        this._content.add_child(this._topSpacer);
         this._items = this._parse(this._readScript());
         this._cur = -1;
         this._timeCache = '';
@@ -983,7 +1427,8 @@ export default class PanelTeleprompterExtension extends Extension {
             it.actor = this._makeActor(it);
             this._content.add_child(it.actor);
         }
-        this._content.add_child(new Clutter.Actor({height: VIEW_H - FOCUS_Y}));
+        this._bottomSpacer = new Clutter.Actor({height: this._viewH - this._focusY});
+        this._content.add_child(this._bottomSpacer);
 
         this._pendingFrac = frac;
         this._rev++;
@@ -1004,7 +1449,7 @@ export default class PanelTeleprompterExtension extends Extension {
         const width = box.x2 > box.x1 ? box.x2 - box.x1 : WIN_W;
         const [, nat] = this._content.get_preferred_height(width);
         this._vadj.upper = nat;
-        this._vadj.page_size = VIEW_H;
+        this._vadj.page_size = this._viewH;
         this._vadj.refresh();
     }
 
@@ -1035,7 +1480,7 @@ export default class PanelTeleprompterExtension extends Extension {
         const frac = max > 0 ? this._vadj.value / max : 0;
         this._fill.set_width(Math.round(frac * (WIN_W - 36)));
 
-        const p = this._vadj.value + FOCUS_Y;
+        const p = this._vadj.value + this._focusY;
         let idx = -1;
         for (let i = 0; i < this._items.length; i++) {
             const it = this._items[i];
@@ -1175,7 +1620,7 @@ export default class PanelTeleprompterExtension extends Extension {
         if (editableIdx === undefined || Math.abs(editableIdx - this._cur) > 3)
             return;
         const max = Math.max(this._vadj.upper - this._vadj.page_size, 0);
-        const target = clamp(this._ac(this._items[editableIdx].actor) - FOCUS_Y + 2, 0, max);
+        const target = clamp(this._ac(this._items[editableIdx].actor) - this._focusY + 2, 0, max);
         this._animateTo(target);
     }
 
@@ -1312,6 +1757,7 @@ export default class PanelTeleprompterExtension extends Extension {
         this._lastTick = GLib.get_monotonic_time();
         this._rampStart = this._lastTick;
         this._setPlayIcon(true);
+        this._setBarCompact(true);
         this._dimBar(true);
         this._tickId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, TICK_MS, () => {
             this._tick();
@@ -1330,8 +1776,10 @@ export default class PanelTeleprompterExtension extends Extension {
         this._pauseUntil = 0;
         if (this._playBtn)
             this._setPlayIcon(false);
-        if (this._bar)
+        if (this._bar) {
+            this._setBarCompact(false);
             this._dimBar(false);
+        }
         this._timeCache = '';
         this._updateTime();
     }
@@ -1359,7 +1807,7 @@ export default class PanelTeleprompterExtension extends Extension {
 
     _startCountdown() {
         this._counting = true;
-        let n = COUNTDOWN_FROM;
+        let n = this._settings.get_int('countdown-seconds') || COUNTDOWN_FROM;
         this._showCount(n);
         this._cdId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => {
             n--;
@@ -1435,7 +1883,7 @@ export default class PanelTeleprompterExtension extends Extension {
         if (sel.length === 0)
             return;
 
-        const p = this._vadj.value + FOCUS_Y;
+        const p = this._vadj.value + this._focusY;
         let pos = sel.indexOf(this._cur);
         if (pos < 0)
             pos = 0;
@@ -1449,7 +1897,7 @@ export default class PanelTeleprompterExtension extends Extension {
             pos = Math.min(sel.length - 1, pos + 1);
         }
 
-        const target = this._ac(this._items[sel[pos]].actor) - FOCUS_Y + 2;
+        const target = this._ac(this._items[sel[pos]].actor) - this._focusY + 2;
         const max = this._vadj.upper - this._vadj.page_size;
         this._animateTo(clamp(target, 0, Math.max(max, 0)));
     }

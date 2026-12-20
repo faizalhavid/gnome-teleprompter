@@ -11,7 +11,7 @@ export function splitSentences(line) {
         .filter(Boolean);
 }
 
-export function parseScript(raw) {
+export function parseScript(raw, {defaultPause = 3} = {}) {
     const text = raw.replace(/\r/g, '');
     const items = [];
     let lastGap = true;
@@ -50,7 +50,7 @@ export function parseScript(raw) {
         if (/^-{3,}$/.test(t)) {
             push({type: 'divider', text: ''});
         } else if ((m = t.match(/^\[pause(?:\s+(\d+(?:\.\d+)?))?\s*\]$/i))) {
-            const sec = m[1] ? parseFloat(m[1]) : 3;
+            const sec = m[1] ? parseFloat(m[1]) : defaultPause;
             push({type: 'pause', sec, text: `jeda ${sec} detik`});
         } else if ((m = t.match(/^#+\s*(.+)$/))) {
             push({type: 'heading', text: m[1], srcStart: base + t.indexOf(m[1])});

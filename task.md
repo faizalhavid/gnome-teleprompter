@@ -116,3 +116,45 @@ membutuhkan satu login ulang atau shell `--devkit` (modul ESM ter-cache).
 - [x] **T-37 Uji regresi** — parser 9/9, engine pytest 11/11, schema strict,
   web build OK, smoke devkit bersih (IPC tersambung). Matriks manual
   (HP nyata, HiDPI, 500 kalimat, drag pointer) masih perlu uji manusia.
+
+## Batch WP-1b + Desain (20 Des 2026)
+
+- [x] **T-38 Menu utama tombol panel** — klik kanan membuka PopupMenu
+  (Mulai/Jeda, Ulang, Edit, Buka di editor, Muat ulang, Ganti naskah ▸,
+  Tampilan ▸, Sembunyikan sekarang, Tampilkan di HP…, Transkrip switch
+  hanya saat IPC tersambung, Pengaturan…). Klik kiri tetap toggle jendela.
+  Termuat bersih di devkit; interaksi klik pending uji manual.
+- [x] **T-39 Halaman Pengaturan** — prefs.js Adw: Tampilan, Perilaku,
+  Naskah, Pintasan, Engine, AI; terikat GSettings dengan listener hidup
+  di ekstensi (font/mirror/pause-default). Deteksi prefs di sesi lama
+  pending login ulang (file terverifikasi ada di path ekstensi).
+- [x] **T-40 Menu konteks kalimat** — Edit, Mulai dari sini, Salin, Buka di
+  editor, Sisipkan [pause] setelah baris, Tandai penting, Jadikan
+  komentar, Urungkan (stash + file .bak, tulis atomik). Klik kanan tidak
+  memicu play/jeda.
+- [x] **T-41 Buka naskah di editor** — launch_default_for_uri, atau editor
+  dari setting `editor`; nomor baris dicatat di log (tidak diteruskan).
+- [x] **T-42 Menu konteks bar** — preset kecepatan 25/45/70/100 + atur
+  ulang; reset timer + target durasi dari menu timer.
+- [ ] **T-43 Uji menu** — sebagian: load devkit bersih 2×; enable/disable
+  5× dan urutan-z menu menunggu uji manual sesi baru.
+- [x] **D-01 Rata tengah** — set_line_alignment(CENTER) eksplisit per label.
+- [x] **D-02 Penanda aktif** — pill + garis kiri + scale 1,05 dipertahankan;
+  margin teks stabil (alignment kini eksplisit).
+- [x] **D-03 Blur/opasitas** — keputusan T-18; batas opasitas kini 65%.
+- [x] **D-04 Tinggi baca S/M/L** — preset schema, M=280px bawaan, garis
+  baca 40%, perubahan langsung via listener.
+- [x] **D-05 Bar dua mode** — ringkas saat berjalan (hanya play + timer),
+  penuh saat hover/jeda, kembali ≤300ms (instan via enter-event).
+- [x] **D-06 Tema** — sama dengan T-19.
+- [x] **D-07 Bahasa** — label & naskah bawaan Indonesia (file pengguna
+  adalah konten pengguna).
+- [x] **D-08 State tombol panel** — berjalan accent/live, panic kosong,
+  countdown ada; panic tidak menyisakan teks.
+- [x] **D-09 Reduced motion** — durasi animasi 0 bila enable-animations mati.
+- [ ] **D-10 Web remote di HP** — sama dengan T-16, menunggu HP nyata.
+- [x] **D-11 Caption & kartu saran** — strip bawah (tidak menutup baris
+  aktif), indikator sumber 🎙/🔊 selama caption tampil, kartu saran
+  terpisah di atas area teks dan bisa ditutup.
+- [x] **D-12..D-15 Menu & Pengaturan** — sesuai T-38..T-42; desain menu
+  mengikuti gaya shell bawaan (PopupMenu), bukan kaca kustom.

@@ -9,7 +9,7 @@ const BACKOFF_MIN = 1000;
 const BACKOFF_MAX = 10000;
 const STATE_MIN_INTERVAL_MS = 100;
 
-function readEngineConfig() {
+export function readEngineConfig() {
     const path = GLib.build_filenamev([
         GLib.get_home_dir(), '.config', 'panel-teleprompter', 'config.toml',
     ]);
@@ -28,7 +28,13 @@ function readEngineConfig() {
         if (!token)
             return null;
         const wsHost = (host === '0.0.0.0' || host === '::') ? '127.0.0.1' : host;
-        return `ws://${wsHost}:${port}/ws?token=${encodeURIComponent(token)}`;
+        return {
+            wsUrl: `ws://${wsHost}:${port}/ws?token=${encodeURIComponent(token)}`,
+            httpBase: `http://${wsHost}:${port}`,
+            token,
+            port,
+            host: wsHost,
+        };
     } catch (_e) {
         return null;
     }
@@ -54,7 +60,8 @@ export class TeleprompterIpc {
 
     start() {
         this._stopped = false;
-        this._url = readEngineConfig();
+        this._cfg = readEngineConfig();
+        this._url = this._cfg?.wsUrl ?? null;
         if (!this._url) {
             console.log('panel-teleprompter: config engine/token tidak ditemukan, IPC nonaktif');
             return;

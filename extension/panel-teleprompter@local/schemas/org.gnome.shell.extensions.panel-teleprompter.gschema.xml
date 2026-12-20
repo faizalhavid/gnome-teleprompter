@@ -60,7 +60,7 @@
     </key>
     <key name="pos-dx" type="i"><default>0</default><summary>Offset posisi jendela dari tengah (x)</summary></key>
     <key name="pos-dy" type="i"><default>0</default><summary>Offset posisi jendela dari tengah (y)</summary></key>
-    <key name="opacity" type="i"><default>100</default><range min="70" max="100"/><summary>Opasitas jendela (%)</summary></key>
+    <key name="opacity" type="i"><default>100</default><range min="65" max="100"/><summary>Opasitas jendela (%)</summary></key>
     <key name="opacity-up" type="as"><default><![CDATA[['<Super><Alt>o']]]></default><summary>Opasitas naik</summary></key>
     <key name="opacity-down" type="as"><default><![CDATA[['<Super><Alt><Shift>o']]]></default><summary>Opasitas turun</summary></key>
     <key name="next-heading" type="as"><default><![CDATA[['<Super><Alt>Page_Down']]]></default><summary>Loncat ke heading berikutnya</summary></key>
@@ -73,6 +73,10 @@
     <key name="voice-follow-enabled" type="b"><default>false</default><summary>Ikuti ucapan pembicara (voice-follow)</summary></key>
     <key name="suggest" type="as"><default><![CDATA[['<Super><Alt>s']]]></default><summary>Minta saran jawaban dari Ollama</summary></key>
     <key name="voice-follow" type="as"><default><![CDATA[['<Super><Alt>f']]]></default><summary>Alihkan voice-follow</summary></key>
+    <key name="height-preset" type="s"><default>'m'</default><summary>Tinggi area baca: s/m/l</summary></key>
+    <key name="countdown-seconds" type="i"><default>3</default><range min="1" max="10"/><summary>Detik hitung mundur</summary></key>
+    <key name="pause-default" type="i"><default>3</default><range min="1" max="10"/><summary>Detik jeda bawaan [pause]</summary></key>
+    <key name="editor" type="s"><default>''</default><summary>Editor naskah (kosong = bawaan sistem)</summary></key>
     <key name="quick-edit" type="as"><default><![CDATA[['<Super><Alt>e']]]></default><summary>Quick edit kalimat aktif (Enter simpan, Esc batal)</summary></key>
     <key name="center-window" type="as"><default><![CDATA[['<Super><Alt>0']]]></default><summary>Kembalikan jendela ke tengah</summary></key>
     <key name="click-through" type="as">
