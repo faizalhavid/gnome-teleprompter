@@ -623,7 +623,8 @@ export default class PanelTeleprompterExtension extends Extension {
 
     _itemAtEvent(event) {
         const [x, y] = event.get_coords();
-        const contentY = this._vadj.value + (y - this._view.get_allocation_box().y1);
+        const [, vy] = this._view.get_transformed_position();
+        const contentY = this._vadj.value + (y - vy);
         let best = null;
         let bestDist = Infinity;
         for (const it of this._items) {
