@@ -1170,6 +1170,29 @@ export default class PanelTeleprompterExtension extends Extension {
         this._switchScript(next);
     }
 
+    _dur(ms) {
+        return this._animationsOn === false ? 0 : ms;
+    }
+
+    _applyHeightPreset() {
+        const max = this._vadj?.page_size > 0 ? this._vadj.upper - this._vadj.page_size : 0;
+        const frac = max > 0 ? this._vadj.value / max : 0;
+        this._heightPreset = this._settings.get_string('height-preset');
+        this._presetH = VIEW_HEIGHTS[this._heightPreset] ?? VIEW_HEIGHTS.m;
+        this._presetFocusY = Math.round(this._presetH * 0.4);
+        this._focusY = this._presetFocusY;
+        if (this._simpleMode) {
+            this._fitSimpleHeight(true);
+            return;
+        }
+        this._viewH = this._presetH;
+        this._view.set_height(this._viewH);
+        this._topSpacer?.set_height(this._focusY);
+        this._bottomSpacer?.set_height(this._presetH - this._presetFocusY);
+        this._pendingFrac = frac;
+        this._updateRange();
+    }
+
     _baseOpacity() {
         return Math.round((this._opacityPct ?? 100) * 2.55);
     }
