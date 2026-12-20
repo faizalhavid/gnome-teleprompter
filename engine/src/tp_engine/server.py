@@ -6,9 +6,13 @@ ke semua klien lain (ekstensi adalah sumber kebenaran).
 
 from __future__ import annotations
 
+import asyncio
+import io
+import ipaddress
 import json
 import logging
-from typing import Any
+import time
+from typing import Any, Awaitable, Callable
 
 from aiohttp import WSMsgType, web
 
@@ -33,7 +37,42 @@ def _authorized(request: web.Request, token: str) -> bool:
     return hmac.compare_digest(given, token)
 
 
-def create_app(token: str) -> web.Application:
+def _qr_svg(url: str) -> str:
+    import qrcode
+    from qrcode.image.svg import SvgImage
+
+    qr = qrcode.QRCode(box_size=6, border=2)
+    qr.add_data(url)
+    qr.make(fit=True)
+    buf = io.BytesIO()
+    qr.make_image(image_factory=SvgImage).save(buf)
+    return buf.getvalue().decode("utf-8")
+
+
+async def idle_watcher(
+    app: web.Application,
+    timeout_sec: float,
+    on_idle: Callable[[], Awaitable[None]],
+    interval: float = 5.0,
+) -> None:
+    """Panggil on_idle bila tak ada klien selama timeout_sec."""
+    last_active = time.monotonic()
+    while True:
+        await asyncio.sleep(min(interval, max(timeout_sec, 0.1)))
+        if app["clients"]:
+            last_active = time.monotonic()
+        elif time.monotonic() - last_active >= timeout_sec:
+            log.info("idle %ss tanpa klien; berhenti", timeout_sec)
+            await on_idle()
+            return
+
+
+def create_app(
+    token: str,
+    idle_timeout_sec: float = 0,
+    on_idle: Callable[[], Awaitable[None]] | None = None,
+    public_host: str = "",
+) -> web.Application:
     app = web.Application()
     clients: set[web.WebSocketResponse] = set()
     app["clients"] = clients
@@ -70,8 +109,45 @@ def create_app(token: str) -> web.Application:
             log.info("klien terputus (%d total)", len(clients))
         return ws
 
+    async def pair(request: web.Request) -> web.Response:
+        # Halaman pairing hanya untuk browser di mesin yang sama.
+        remote = request.remote or ""
+        try:
+            if not ipaddress.ip_address(remote).is_loopback:
+                return web.Response(status=403, text="pairing hanya dari localhost")
+        except ValueError:
+            return web.Response(status=403, text="pairing hanya dari localhost")
+        hostport = public_host or request.host
+        url = f"ws://{hostport}/ws?token={token}"
+        page_url = f"http://{hostport}/?token={token}"
+        html = (
+            "<!doctype html><title>Panel Teleprompter Pairing</title>"
+            "<body style='font-family:sans-serif;text-align:center'>"
+            "<h1>Hubungkan HP/tablet</h1>"
+            "<p>Pindai QR berikut dengan kamera:</p>"
+            f"{_qr_svg(page_url)}"
+            f"<p><a href='{page_url}'>atau buka tautan ini</a></p>"
+            f"<p>WebSocket: {url}</p>"
+            "</body>"
+        )
+        return web.Response(text=html, content_type="text/html")
+
     app.router.add_get("/health", health)
     app.router.add_get("/ws", websocket)
+    app.router.add_get("/pair", pair)
+
+    if idle_timeout_sec > 0 and on_idle is not None:
+        async def _start_watcher(app_: web.Application) -> None:
+            app_["idle_task"] = asyncio.create_task(
+                idle_watcher(app_, idle_timeout_sec, on_idle))
+
+        async def _stop_watcher(app_: web.Application) -> None:
+            task = app_.get("idle_task")
+            if task:
+                task.cancel()
+
+        app.on_startup.append(_start_watcher)
+        app.on_cleanup.append(_stop_watcher)
     return app
 
 

@@ -13,14 +13,38 @@ from .server import create_app
 
 async def amain() -> None:
     cfg = load_config()
-    app = create_app(cfg.token)
+    stop = asyncio.Event()
+
+    async def _on_idle() -> None:
+        stop.set()
+
+    public_host = cfg.host
+    if cfg.host in ("0.0.0.0", "::"):
+        import socket
+
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                sock.connect(("8.8.8.8", 80))
+                public_host = f"{sock.getsockname()[0]}:{cfg.port}"
+        except OSError:
+            public_host = f"127.0.0.1:{cfg.port}"
+    elif ":" not in cfg.host:
+        public_host = f"{cfg.host}:{cfg.port}"
+    app = create_app(
+        cfg.token,
+        public_host=public_host,
+        idle_timeout_sec=cfg.idle_stop_minutes * 60,
+        on_idle=_on_idle if cfg.idle_stop_minutes > 0 else None,
+    )
     runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, cfg.host, cfg.port)
     await site.start()
     print(f"tp-engine berjalan di http://{cfg.host}:{cfg.port} (token di config.toml)", flush=True)
     try:
-        await asyncio.Event().wait()
+        await stop.wait()
+    except asyncio.CancelledError:
+        pass
     finally:
         await runner.cleanup()
 

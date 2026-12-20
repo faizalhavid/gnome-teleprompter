@@ -54,6 +54,29 @@ async def test_invalid_message_dropped(client):
     assert json.loads(got.data)["idx"] == 9
 
 
+async def test_pair_page_loopback(client):
+    resp = await client.get("/pair")
+    assert resp.status == 200
+    body = await resp.text()
+    assert "<svg" in body
+    assert TOKEN in body
+
+
+async def test_idle_watcher_fires_without_clients():
+    import asyncio
+
+    from tp_engine.server import idle_watcher
+
+    fired = asyncio.Event()
+
+    async def on_idle():
+        fired.set()
+
+    app = create_app(TOKEN)
+    await asyncio.wait_for(idle_watcher(app, 0.2, on_idle, interval=0.05), timeout=3)
+    assert fired.is_set()
+
+
 def test_parse_message():
     assert parse_message('{"type":"state","v":1}')["type"] == "state"
     assert parse_message('{"type":"state"}')["v"] == 1

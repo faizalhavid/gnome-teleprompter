@@ -24,6 +24,7 @@ class Config:
     host: str = "127.0.0.1"
     port: int = 8765
     token: str = ""
+    idle_stop_minutes: int = 0  # 0 = nonaktif
 
 
 def load_config(path: Path = CONFIG_PATH) -> Config:
@@ -34,6 +35,7 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
         cfg.host = str(section.get("host", cfg.host))
         cfg.port = int(section.get("port", cfg.port))
         cfg.token = str(section.get("token", ""))
+        cfg.idle_stop_minutes = int(section.get("idle_stop_minutes", 0))
     if not cfg.token:
         cfg.token = secrets.token_urlsafe(32)
         _save_token(cfg, path)
@@ -51,6 +53,7 @@ def _save_token(cfg: Config, path: Path) -> None:
     existing["host"] = cfg.host
     existing["port"] = cfg.port
     existing["token"] = cfg.token
+    existing["idle_stop_minutes"] = cfg.idle_stop_minutes
     lines = ["[engine]"] + [f'{k} = {_toml_value(v)}' for k, v in existing.items()]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 

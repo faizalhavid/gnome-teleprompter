@@ -39,4 +39,10 @@ membutuhkan satu login ulang atau shell `--devkit` (modul ESM ter-cache).
   relay WS /ws dengan auth token, unit systemd user terpasang.
   Bukti: pytest 5/5; systemctl active; kill -9 → Restart=on-failure
   (NRestarts=1, PID baru, /health OK); log di journalctl --user -u tp-engine.
-- [ ] T-09..T-11 (parsial), T-15..T-37 — belum.
+- [x] **T-17 Pairing dan keamanan** — /pair SVG QR (hanya loopback),
+  URL QR memakai IP LAN bila bind 0.0.0.0, /ws tanpa token 401,
+  idle_stop_minutes di config (watcher teruji unit). Bukti: pytest 7/7;
+  curl /pair 200 berisi <svg>; /ws tanpa token 401; service aktif.
+  Catatan: bind default loopback; set host="0.0.0.0" untuk pairing HP.
+  Scan QR dengan HP nyata menunggu T-16 web remote.
+- [ ] T-09..T-11 (parsial), T-15, T-16, T-18..T-37 — belum.
